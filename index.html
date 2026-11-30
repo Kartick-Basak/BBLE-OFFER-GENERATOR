@@ -105,26 +105,59 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
-      padding: 14px 20px;
+      padding: 12px 14px;
       margin-bottom: 20px;
       box-shadow: var(--shadow);
-      gap: 16px;
-      flex-wrap: wrap;
+      gap: 12px;
+      flex-wrap: nowrap;
+      transition: background-color 0.25s ease, border-color 0.25s ease;
+    }
+
+    @media (min-width: 768px) {
+      .top-navbar {
+        padding: 14px 22px;
+        gap: 20px;
+      }
     }
 
     .brand-container {
       display: flex;
       align-items: center;
+      flex: 1 1 auto;
+      min-width: 0;
     }
 
     .brand-logo-link {
       display: inline-flex;
       align-items: center;
       text-decoration: none;
+      max-width: 100%;
+    }
+
+    .company-logo-svg {
+      display: block;
+      width: 100%;
+      max-width: 225px;
+      height: auto;
+      transition: transform 0.2s ease;
+    }
+
+    @media (min-width: 480px) {
+      .company-logo-svg {
+        max-width: 290px;
+      }
+    }
+
+    @media (min-width: 768px) {
+      .company-logo-svg {
+        max-width: 365px;
+        height: 62px;
+        width: auto;
+      }
     }
 
     .company-logo-img {
-      height: 120px;
+      height: 44px;
       width: auto;
       max-width: 100%;
       object-fit: contain;
@@ -134,25 +167,52 @@
 
     @media (min-width: 768px) {
       .company-logo-img {
-        height: 58px;
+        height: 60px;
       }
     }
 
-    /* Show Light Mode Logo in Light Theme, Hide Dark Mode Logo */
+    /* Dynamic SVG Theme Colors (Light Mode Default) */
+    .logo-wordmark-text,
+    .logo-tagline-text,
+    .logo-tm-text {
+      fill: #0f172a;
+      transition: fill 0.25s ease;
+    }
+
+    .logo-shield-stroke {
+      stroke: #ffffff;
+      stroke-width: 2.5;
+    }
+
+    /* Dynamic SVG Theme Colors (Dark Mode) */
+    [data-theme="dark"] .logo-wordmark-text,
+    [data-theme="dark"] .logo-tagline-text,
+    [data-theme="dark"] .logo-tm-text {
+      fill: #ffffff;
+    }
+
+    /* Custom External Image Overrides (if user supplies external URLs) */
     .logo-light-mode {
-      display: inline-flex;
+      display: none;
     }
 
     .logo-dark-mode {
       display: none;
     }
 
-    /* Show Dark Mode Logo in Dark Theme, Hide Light Mode Logo */
-    [data-theme="dark"] .logo-light-mode {
+    .has-custom-logos .logo-svg-dynamic {
       display: none;
     }
 
-    [data-theme="dark"] .logo-dark-mode {
+    .has-custom-logos .logo-light-mode {
+      display: inline-flex;
+    }
+
+    [data-theme="dark"] .has-custom-logos .logo-light-mode {
+      display: none;
+    }
+
+    [data-theme="dark"] .has-custom-logos .logo-dark-mode {
       display: inline-flex;
     }
 
@@ -161,17 +221,29 @@
       border: 1px solid var(--border);
       color: var(--text);
       border-radius: 9999px;
-      padding: 8px 18px;
+      padding: 7px 12px;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      justify-content: center;
+      gap: 6px;
       cursor: pointer;
-      font-size: 13.5px;
+      font-size: 12.5px;
       font-weight: 600;
-      min-height: 42px;
+      min-height: 38px;
+      flex-shrink: 0;
+      white-space: nowrap;
       outline: none;
       user-select: none;
       transition: background-color 0.2s, border-color 0.2s, transform 0.15s;
+    }
+
+    @media (min-width: 480px) {
+      .theme-toggle-btn {
+        padding: 8px 16px;
+        font-size: 13.5px;
+        gap: 8px;
+        min-height: 42px;
+      }
     }
 
     .theme-toggle-btn:hover {
@@ -184,7 +256,7 @@
     }
 
     .theme-icon {
-      font-size: 16px;
+      font-size: 15px;
       display: inline-block;
       transition: transform 0.3s ease;
     }
@@ -946,20 +1018,40 @@
 <body>
 
   <div class="container">
-    
-    <!-- Top Corporate Branding Bar with Theme Switcher -->
+    <!-- Top Corporate Branding Bar with Dynamic Responsive Logo & Theme Switcher -->
     <header class="top-navbar">
-      <!-- =========================================================
-           COMPANY LOGO SECTION (LIGHT MODE & DARK MODE)
-           Place your Light Mode and Dark Mode logo URLs in the href below
-           ========================================================= -->
-      <div class="brand-container">
-        <!-- Light Mode Logo -->
-        <a id="logoLightLink" href="BLT LOGO_LIGHT 1.png" class="brand-logo-link logo-light-mode" title="BLT Brilliant Lifts & Escalators">
-          <img id="logoLightImg" src="BLT LOGO_LIGHT 1.png" alt="BLT Brilliant Lifts & Escalators" class="company-logo-img">
+      <div class="brand-container" id="brandContainer">
+        <!-- Dynamic Vector Brand Logo (Adapts automatically to Light & Dark Mode + Mobile & Desktop) -->
+        <a href="#proposalForm" class="brand-logo-link logo-svg-dynamic" title="BLT Brilliant Lifts & Escalators" aria-label="BLT Brilliant Lifts & Escalators">
+          <svg id="bltDynamicLogoSvg" class="company-logo-svg" viewBox="0 0 760 172" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="bltLogoTitle">
+            <title id="bltLogoTitle">BLT Brilliant - Technology Leads Market, Service Creates Value</title>
+
+            <!-- Integrated Stylized 'F' Top & Left Frame Ribbon -->
+            <path class="logo-shield-stroke" fill="#005a9e" d="M 48 12 L 284 12 C 291 12 294 17 292 23 L 290 29 L 64 29 L 58 51 L 34 51 L 30 67 L 54 67 L 40 116 C 38 121 33 124 27 124 L 18 124 C 12 124 9 119 11 113 L 34 25 C 37 16 42 12 48 12 Z" />
+
+            <!-- Main Slanted Rounded Blue Shield -->
+            <path class="logo-shield-stroke" fill="#005a9e" d="M 70 34 L 287 34 L 267 111 C 264 119 258 124 249 124 L 46 124 L 60 72 L 36 72 L 40 56 L 64 56 Z" />
+
+            <!-- Bold White Italic 'BLT' inside Shield -->
+            <text x="67" y="108" fill="#ffffff" font-family="'Arial Black', 'Inter', Impact, sans-serif" font-weight="900" font-style="italic" font-size="78" letter-spacing="-2">BLT</text>
+
+            <!-- Wordmark: 'BRILLIAN' (Adapts Black in Light Mode / White in Dark Mode) + Orange 'T' + 'TM' -->
+            <text x="292" y="118" font-family="'Arial Black', 'Inter', sans-serif" font-weight="900" font-style="italic" font-size="74" letter-spacing="0.5">
+              <tspan class="logo-wordmark-text">BRILLIAN</tspan><tspan fill="#f58220">T</tspan>
+            </text>
+            <text x="708" y="54" class="logo-tm-text" font-family="'Inter', Arial, sans-serif" font-weight="700" font-size="20">TM</text>
+
+            <!-- Tagline: TECHNOLOGY LEADS MARKET ◆ SERVICE CREATES VALUE -->
+            <text x="22" y="156" class="logo-tagline-text" font-family="'Inter', Arial, sans-serif" font-weight="600" font-size="21.5" letter-spacing="1.2">TECHNOLOGY LEADS MARKET</text>
+            <polygon points="406,138 417,149 406,160 395,149" fill="#f58220" />
+            <text x="427" y="156" class="logo-tagline-text" font-family="'Inter', Arial, sans-serif" font-weight="600" font-size="21.5" letter-spacing="1.2">SERVICE CREATES VALUE</text>
+          </svg>
         </a>
 
-        <!-- Dark Mode Logo -->
+        <!-- Optional External Hosted Image Overrides -->
+        <a id="logoLightLink" href="YOUR_LIGHT_MODE_LOGO_HREF_HERE" class="brand-logo-link logo-light-mode" title="BLT Brilliant Lifts & Escalators">
+          <img id="logoLightImg" src="YOUR_LIGHT_MODE_LOGO_HREF_HERE" alt="BLT Brilliant Lifts & Escalators" class="company-logo-img">
+        </a>
         <a id="logoDarkLink" href="BLT LOGO_DARK 1.png" class="brand-logo-link logo-dark-mode" title="BLT Brilliant Lifts & Escalators">
           <img id="logoDarkImg" src="BLT LOGO_DARK 1.png" alt="BLT Brilliant Lifts & Escalators" class="company-logo-img">
         </a>
@@ -1573,29 +1665,37 @@
       document.getElementById("proposalForm").addEventListener("submit", handleFormSubmit);
       document.getElementById("btnModalClose").addEventListener("click", closeModal);
       document.getElementById("btnThemeToggle").addEventListener("click", toggleTheme);
+      window.addEventListener("resize", () => {
+        const currentTheme = document.documentElement.getAttribute("data-theme") || "light";
+        applyTheme(currentTheme);
+      });
     });
 
-    /* --- Sync Light & Dark Logo Image Sources from Anchor Hrefs --- */
+    /* --- Sync Light & Dark Logo (Uses Dynamic Vector SVG by default, or Custom Image Hrefs if provided) --- */
     function initLogoHrefSync() {
-      const pairs = [
-        { linkId: "logoLightLink", imgId: "logoLightImg" },
-        { linkId: "logoDarkLink", imgId: "logoDarkImg" }
-      ];
+      const brandContainer = document.getElementById("brandContainer");
+      const lightLink = document.getElementById("logoLightLink");
+      const lightImg = document.getElementById("logoLightImg");
+      const darkLink = document.getElementById("logoDarkLink");
+      const darkImg = document.getElementById("logoDarkImg");
 
-      pairs.forEach(pair => {
-        const link = document.getElementById(pair.linkId);
-        const img = document.getElementById(pair.imgId);
-        if (!link || !img) return;
+      if (!brandContainer || !lightLink || !lightImg || !darkLink || !darkImg) return;
 
-        const hrefVal = (link.getAttribute("href") || "").trim();
-        if (hrefVal && !hrefVal.includes("YOUR_") && !hrefVal.endsWith("_HERE")) {
-          img.src = hrefVal;
-        }
+      const lightHref = (lightLink.getAttribute("href") || "").trim();
+      const darkHref = (darkLink.getAttribute("href") || "").trim();
 
-        img.onerror = function() {
-          this.style.display = "none";
-        };
-      });
+      const hasValidLight = lightHref && !lightHref.includes("YOUR_") && !lightHref.endsWith("_HERE");
+      const hasValidDark = darkHref && !darkHref.includes("YOUR_") && !darkHref.endsWith("_HERE");
+
+      if (hasValidLight && hasValidDark) {
+        lightImg.src = lightHref;
+        darkImg.src = darkHref;
+        brandContainer.classList.add("has-custom-logos");
+
+        const fallbackToSvg = () => brandContainer.classList.remove("has-custom-logos");
+        lightImg.onerror = fallbackToSvg;
+        darkImg.onerror = fallbackToSvg;
+      }
     }
 
     /* --- Theme Toggle Engine --- */
@@ -1620,13 +1720,14 @@
       document.documentElement.setAttribute("data-theme", theme);
       const icon = document.getElementById("themeIcon");
       const text = document.getElementById("themeText");
+      const isCompactScreen = window.innerWidth < 420;
 
       if (theme === "dark") {
         if (icon) icon.textContent = "☀️";
-        if (text) text.textContent = "Light Mode";
+        if (text) text.textContent = isCompactScreen ? "Light" : "Light Mode";
       } else {
         if (icon) icon.textContent = "🌙";
-        if (text) text.textContent = "Dark Mode";
+        if (text) text.textContent = isCompactScreen ? "Dark" : "Dark Mode";
       }
     }
 
@@ -2016,10 +2117,10 @@
           <div class="grid-2" style="margin-bottom: 0;">
             <div class="form-group">
               <label>Door Finish <span class="req">*</span></label>
-              <select class="form-control lift-door-finish" required onchange="updateTechnicalSummary()">
+              <select class="form-control lift-door-finish" required onchange="handleDoorFinishChange(this)">
                 <option value="" disabled selected>Select Door Finish</option>
                 <option value="SS Hairline Finish">SS Hairline Finish</option>
-                <option value="MS Powder Coated">MS Powder Coated</option>
+                <option value="MS Powder Coated Finish">MS Powder Coated Finish</option>
                 <option value="SS Mirror Finish">SS Mirror Finish</option>
               </select>
             </div>
@@ -2056,7 +2157,7 @@
               <select class="form-control lift-panels" required onchange="updateTechnicalSummary()">
                 <option value="" disabled selected>Select Car Panels</option>
                 <option value="SS Hairline Finish">SS Hairline Finish</option>
-                <option value="MS Powder Coated">MS Powder Coated</option>
+                <option value="MS Powder Coated Finish">MS Powder Coated Finish</option>
                 <option value="SS Mirror Finish">SS Mirror Finish</option>
                 <option value="SS Hairline Finish - Back Side Middle Panel SS Mirror Finish">SS Hairline Finish - Back Side Middle Panel SS Mirror Finish</option>
               </select>
@@ -2165,6 +2266,33 @@
           <option value="Granite Flooring - By Customer" ${activeVal === "Granite Flooring - By Customer" ? "selected" : ""}>Granite Flooring - By Customer</option>
         `;
       }
+    }
+
+    function handleDoorFinishChange(element) {
+      const card = element.closest(".lift-card");
+      if (!card) return;
+
+      const doorFinish = element.value === "MS Powder Coated"
+        ? "MS Powder Coated Finish"
+        : element.value;
+      const ceilingSelect = card.querySelector(".lift-ceiling");
+      const panelsSelect = card.querySelector(".lift-panels");
+
+      if (doorFinish) {
+        if (ceilingSelect) {
+          if (Array.from(ceilingSelect.options).some(opt => opt.value === doorFinish)) {
+            ceilingSelect.value = doorFinish;
+          }
+        }
+
+        if (panelsSelect) {
+          if (Array.from(panelsSelect.options).some(opt => opt.value === doorFinish)) {
+            panelsSelect.value = doorFinish;
+          }
+        }
+      }
+
+      updateTechnicalSummary();
     }
 
     function handleLiftTypeChange(element) {
