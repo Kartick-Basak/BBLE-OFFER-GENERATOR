@@ -1200,8 +1200,12 @@
             <label for="siteLocationZone">Site Location Zone (Freight &amp; Installation) <span class="req">*</span></label>
             <select id="siteLocationZone" class="form-control" required onchange="updateTechnicalSummary()">
               <option value="" disabled selected>Select Location Zone</option>
-              <option value="KOLKATA">Kolkata</option>
-              <option value="OUT STATION">Out Station</option>
+              <option value="KOLKATA">KOLKATA</option>
+              <option value="OUT STATION">OUT STATION</option>
+              <option value="DURGAPUR">Durgapur</option>
+              <option value="SILIGURI">Siliguri</option>
+              <option value="KALYANI">Kalyani</option>
+              <option value="HOWRAH">Howrah</option>
             </select>
           </div>
         </div>
@@ -1261,17 +1265,17 @@
     const PRICING_SHEET_NAME = "Pricing Config";
 
     // ==================== ELEVATOR PRICING CALCULATOR CONFIG ====================
-    // Baseline fallback config (automatically overridden by live 'Pricing Config' tab in Google Sheet)
+    // Updated per UPDATED COST CALCULATOR_05.12.2026.xlsx (overridden live by 'Pricing Config' tab in Google Sheet)
     const DEFAULT_PRICING_CONFIG = {
       base: {
-        mechanicalKit: 325500,
+        mechanicalKit: 267000,
         ard: 15000,
         copLop: 6400,
         harness: 22500,
         controller: 56000
       },
       perStop: {
-        mechanical: 30000,
+        mechanical: 27500,
         copLop: 1210,
         harness: 3500,
         controller: 100,
@@ -1281,10 +1285,10 @@
         4: 0,
         5: 0,
         6: 0,
-        8: 26250,
-        10: 94500,
-        13: 199500,
-        15: 231000
+        8: 15000,
+        10: 50000,
+        13: 110000,
+        15: 130000
       },
       materialAdjustment: {
         MS: { cabin: 20000, door: 4000 },
@@ -1311,12 +1315,20 @@
       },
       locationInstallPerStop: {
         KOLKATA: 0,
-        "OUT STATION": 2000
+        "OUT STATION": 2000,
+        DURGAPUR: 2000,
+        SILIGURI: 2000,
+        KALYANI: 0,
+        HOWRAH: 0
       },
       minInstallation: 30000,
       freightBase: {
         KOLKATA: 40000,
-        "OUT STATION": 52000
+        "OUT STATION": 52000,
+        DURGAPUR: 48000,
+        SILIGURI: 52000,
+        KALYANI: 42000,
+        HOWRAH: 40000
       },
       stopsOver10InstallSurcharge: 10000,
       stopsOver10FreightMultiplier: 1.3,
@@ -1361,11 +1373,34 @@
     function applyFlatPricingConfig(flatMap) {
       if (!flatMap || typeof flatMap !== "object") return;
       const updated = JSON.parse(JSON.stringify(DEFAULT_PRICING_CONFIG));
+      const allowedLocations = new Set(["KOLKATA", "OUT STATION", "DURGAPUR", "SILIGURI", "KALYANI", "HOWRAH"]);
+
+      // Auto-upgrade untouched legacy baseline values to 05.12.2026 calculator rates
+      const legacyDefaults = {
+        "base.mechanicalKit": 325500,
+        "perStop.mechanical": 30000,
+        "passengerSurcharge.8": 26250,
+        "passengerSurcharge.10": 94500,
+        "passengerSurcharge.13": 199500,
+        "passengerSurcharge.15": 231000
+      };
+      const isUntouchedLegacySheet =
+        parseConfigNumber(flatMap["base.mechanicalKit"]) === 325500 &&
+        parseConfigNumber(flatMap["perStop.mechanical"]) === 30000;
 
       for (const [rawKey, rawVal] of Object.entries(flatMap)) {
         const key = String(rawKey || "").trim();
         const numVal = parseConfigNumber(rawVal);
         if (!key || isNaN(numVal)) continue;
+
+        if (isUntouchedLegacySheet && key in legacyDefaults && numVal === legacyDefaults[key]) {
+          continue;
+        }
+
+        if (key.startsWith("freightBase.") || key.startsWith("locationInstallPerStop.")) {
+          const locName = key.split(".")[1];
+          if (!allowedLocations.has(locName)) continue;
+        }
 
         const parts = key.split(".");
         let cursor = updated;
@@ -1380,6 +1415,34 @@
       }
 
       PRICING_CONFIG = updated;
+      populateLocationZoneDropdown();
+    }
+
+    function formatLocationLabel(key) {
+      const k = String(key || "").trim().toUpperCase();
+      if (k === "KOLKATA") return "KOLKATA";
+      if (k === "OUT STATION") return "OUT STATION";
+      return k.toLowerCase().replace(/\b\w/g, ch => ch.toUpperCase());
+    }
+
+    function populateLocationZoneDropdown() {
+      const select = document.getElementById("siteLocationZone");
+      if (!select) return;
+
+      const currentVal = select.value;
+      const orderedLocations = ["KOLKATA", "OUT STATION", "DURGAPUR", "SILIGURI", "KALYANI", "HOWRAH"];
+
+      select.innerHTML = '<option value="" disabled selected>Select Location Zone</option>';
+      orderedLocations.forEach(locKey => {
+        const opt = document.createElement("option");
+        opt.value = locKey;
+        opt.textContent = formatLocationLabel(locKey);
+        select.appendChild(opt);
+      });
+
+      if (currentVal && orderedLocations.includes(currentVal)) {
+        select.value = currentVal;
+      }
     }
 
     function parseCsvLine(line) {
@@ -1470,6 +1533,10 @@
       } = spec;
 
       const cfg = PRICING_CONFIG;
+      const normLocation = String(location || "KOLKATA").trim().toUpperCase();
+      const locKey = (normLocation in cfg.freightBase)
+        ? normLocation
+        : (("OUT STATION" in cfg.freightBase) ? "OUT STATION" : Object.keys(cfg.freightBase)[0]);
 
       if (
         typeof stops !== "number" ||
@@ -1479,7 +1546,7 @@
         !(machineRoom in cfg.machineRoomAdjustment) ||
         !(machineType in cfg.machineTypeAdjustment) ||
         !(door in cfg.doorVisionPerDoor) ||
-        !(location in cfg.freightBase)
+        !locKey
       ) {
         return null;
       }
@@ -1492,13 +1559,17 @@
       const doorVisionRate = cfg.doorVisionPerDoor[door];
       const msCabinFactor = passengerCapacity > 8 ? 0 : 1;
 
+      const locInstallRate = (cfg.locationInstallPerStop && locKey in cfg.locationInstallPerStop)
+        ? cfg.locationInstallPerStop[locKey]
+        : 0;
+
       const installationRaw =
         stops * cfg.installationPerStop[machineRoom] +
-        stops * cfg.locationInstallPerStop[location] +
+        stops * locInstallRate +
         (stops > 10 ? (cfg.stopsOver10InstallSurcharge ?? 10000) : 0);
       const installation = Math.max(installationRaw, cfg.minInstallation);
 
-      const freight = cfg.freightBase[location] * (stops > 10 ? (cfg.stopsOver10FreightMultiplier ?? 1.3) : 1);
+      const freight = cfg.freightBase[locKey] * (stops > 10 ? (cfg.stopsOver10FreightMultiplier ?? 1.3) : 1);
       const unloading = (cfg.unloadingBase ?? 7000) + (stops > 10 || passengerCapacity > 8 ? (cfg.unloadingLargeSurcharge ?? 3000) : 0);
       const others = otherCosts.reduce((sum, val) => sum + (Number(val) || 0), 0);
       const totalOtherCost = installation + freight + unloading + others;
@@ -1565,54 +1636,116 @@
       return `₹ ${formattedInt}.00`;
     }
 
+    function inferLocationZoneFromInputs(pinStr, stateStr, addrStr) {
+      const cleanPin = String(pinStr || "").replace(/\D/g, "");
+      const addrLower = String(addrStr || "").trim().toLowerCase();
+      const available = Object.keys(PRICING_CONFIG.freightBase || {});
+
+      const pickAvailable = (...candidates) => {
+        for (const c of candidates) {
+          if (available.includes(c)) return c;
+        }
+        return available.includes("OUT STATION") ? "OUT STATION" : (available[0] || "KOLKATA");
+      };
+
+      if (cleanPin.startsWith("700") || addrLower.includes("kolkata")) {
+        return pickAvailable("KOLKATA");
+      }
+      if (/^711/.test(cleanPin) || addrLower.includes("howrah")) {
+        return pickAvailable("HOWRAH", "KOLKATA");
+      }
+      if (/^741235|^741222/.test(cleanPin) || addrLower.includes("kalyani")) {
+        return pickAvailable("KALYANI", "KOLKATA");
+      }
+      if (/^7132/.test(cleanPin) || addrLower.includes("durgapur")) {
+        return pickAvailable("DURGAPUR", "OUT STATION");
+      }
+      if (/^734/.test(cleanPin) || addrLower.includes("siliguri")) {
+        return pickAvailable("SILIGURI", "OUT STATION");
+      }
+
+      return pickAvailable("OUT STATION");
+    }
+
     function detectLocationZone() {
       const zoneSelect = document.getElementById("siteLocationZone");
       if (zoneSelect && zoneSelect.value) {
         return zoneSelect.value;
       }
-      const sitePin = (document.getElementById("sitePinCode")?.value || "").trim();
-      const siteAddr = (document.getElementById("siteAddress")?.value || "").toLowerCase();
-      if (sitePin.startsWith("700") || siteAddr.includes("kolkata")) {
-        return "KOLKATA";
-      }
-      return "OUT STATION";
+      const sitePin = document.getElementById("sitePinCode")?.value || "";
+      const stateVal = document.getElementById("state")?.value || "";
+      const siteAddr = document.getElementById("siteAddress")?.value || "";
+      return inferLocationZoneFromInputs(sitePin, stateVal, siteAddr);
     }
 
     function evaluateLiftOfferPrice(card) {
       if (!card) return null;
 
+      const siteLocationZone = document.getElementById("siteLocationZone")?.value || "";
       const liftType = card.querySelector(".lift-type")?.value || "";
+      const qty = parseInt(card.querySelector(".lift-qty")?.value, 10) || 0;
       const mr = card.querySelector(".lift-mr")?.value || "";
       const traction = card.querySelector(".lift-traction")?.value || "";
       const capVal = card.querySelector(".lift-capacity")?.value || "";
       const stops = parseInt(card.querySelector(".lift-stops")?.value, 10) || 0;
-      const doorFinish = card.querySelector(".lift-door-finish")?.value || "SS Hairline Finish";
-      const vision = card.querySelector(".lift-vision")?.value || "No Vision";
-      const panels = card.querySelector(".lift-panels")?.value || "SS Hairline Finish";
+      const floors = (card.querySelector(".lift-floors")?.value || "").trim();
+      const travel = (card.querySelector(".lift-travel")?.value || "").trim();
+      const shaftW = parseFloat(card.querySelector(".lift-shaft-w")?.value) || 0;
+      const shaftD = parseFloat(card.querySelector(".lift-shaft-d")?.value) || 0;
+      const doorType = card.querySelector(".lift-door-type")?.value || "";
+      const doorW = parseFloat(card.querySelector(".lift-door-w")?.value) || 0;
+      const doorFinish = card.querySelector(".lift-door-finish")?.value || "";
+      const vision = card.querySelector(".lift-vision")?.value || "";
+      const ceiling = card.querySelector(".lift-ceiling")?.value || "";
+      const panels = card.querySelector(".lift-panels")?.value || "";
+      const flooring = card.querySelector(".lift-flooring")?.value || "";
       const overloadChecked = card.querySelector(".lift-feature1-check")?.checked || false;
 
-      if (!liftType) {
-        return { status: "incomplete", reason: "Select lift specs to view offer price", quote: null };
-      }
-
-      // Price applies strictly to Passenger type elevators only
-      if (liftType !== "PASSENGER") {
+      // 1. Auto-pricing applies strictly to Passenger type elevators only
+      if (liftType && liftType !== "PASSENGER") {
         return { status: "custom", reason: "Custom Quotation (Auto-pricing for Passenger Lift only)", quote: null };
       }
 
-      if (!mr || !traction || !capVal || stops < 2) {
-        return { status: "incomplete", reason: "Select MR/MRL, Traction, Capacity & Stops to view offer price", quote: null };
-      }
-
-      // 2. Applicable only for Gearless machine
-      if (traction !== "Gearless") {
+      // 2. Applicable only for Gearless machine (MR / MRL)
+      if (traction && traction !== "Gearless") {
         return { status: "custom", reason: "Custom Quotation (Auto-pricing for Gearless machine only)", quote: null };
       }
 
-      // 1. No. of Stops must be less than 16
+      // 3. No. of Stops must be less than 16
       const maxStops = PRICING_CONFIG.maxStopsExclusive ?? 16;
       if (stops >= maxStops) {
         return { status: "custom", reason: `Custom Quotation (Applicable for < ${maxStops} stops only)`, quote: null };
+      }
+
+      // 4. Show price only after user enters ALL required specifications
+      const allSpecsEntered =
+        Boolean(siteLocationZone) &&
+        liftType === "PASSENGER" &&
+        qty >= 1 &&
+        Boolean(mr) &&
+        traction === "Gearless" &&
+        Boolean(capVal) &&
+        stops >= 2 &&
+        Boolean(floors) &&
+        Boolean(travel) &&
+        shaftW > 0 &&
+        shaftD > 0 &&
+        Boolean(doorType) &&
+        doorW > 0 &&
+        Boolean(doorFinish) &&
+        Boolean(vision) &&
+        Boolean(ceiling) &&
+        Boolean(panels) &&
+        Boolean(flooring);
+
+      if (!allSpecsEntered) {
+        return { status: "incomplete", reason: "Complete all specifications to view offer price", quote: null };
+      }
+
+      // 5. Car Panel "SS Mirror Finish" is excluded from auto-pricing;
+      //    "SS Hairline Finish - with Back Side Middle Panel SS Mirror Finish" and Car Ceiling "SS Mirror Finish" remain valid
+      if (panels.trim().toUpperCase() === "SS MIRROR FINISH") {
+        return { status: "custom", reason: "Custom Quotation (Auto-pricing valid for SS Hairline & MS Powder Coated panels only)", quote: null };
       }
 
       const passengerCapacity = parseInt(String(capVal).replace(/\D/g, ""), 10);
@@ -1647,6 +1780,7 @@
     document.addEventListener("DOMContentLoaded", () => {
       initLogoHrefSync();
       initTheme();
+      populateLocationZoneDropdown();
       initSalesTeamProfile();
       initPricingConfig();
       setupFormCheckpointsAndValidation();
@@ -1830,6 +1964,8 @@
           }
         });
       }
+
+      updateTechnicalSummary();
     }
 
     /* --- Form Field Validations & Checkpoints --- */
@@ -1882,7 +2018,9 @@
       function autoDetectLocationZoneFromPin(cleanPin) {
         const zoneSelect = document.getElementById("siteLocationZone");
         if (!zoneSelect || cleanPin.length < 3) return;
-        zoneSelect.value = cleanPin.startsWith("700") ? "KOLKATA" : "OUT STATION";
+        const stateVal = document.getElementById("state")?.value || "";
+        const siteAddr = document.getElementById("siteAddress")?.value || "";
+        zoneSelect.value = inferLocationZoneFromInputs(cleanPin, stateVal, siteAddr);
         updateTechnicalSummary();
       }
 
@@ -2055,12 +2193,12 @@
 
             <div class="form-group">
               <label>Serving Floors <span class="req">*</span></label>
-              <input type="text" class="form-control lift-floors" value="" placeholder="" required>
+              <input type="text" class="form-control lift-floors" value="" placeholder="" required oninput="updateTechnicalSummary()">
             </div>
 
             <div class="form-group">
               <label>Travel Distance (Mtrs) <span class="req">*</span></label>
-              <input type="text" class="form-control lift-travel" value="" placeholder="" required>
+              <input type="text" class="form-control lift-travel" value="" placeholder="" required oninput="updateTechnicalSummary()">
             </div>
           </div>
         </div>
@@ -2144,7 +2282,7 @@
           <div class="grid-3" style="margin-bottom: 0;">
             <div class="form-group">
               <label>Car Ceiling <span class="req">*</span></label>
-              <select class="form-control lift-ceiling" required>
+              <select class="form-control lift-ceiling" required onchange="updateTechnicalSummary()">
                 <option value="" disabled selected>Select Car Ceiling</option>
                 <option value="SS Hairline Finish">SS Hairline Finish</option>
                 <option value="MS Powder Coated Finish">MS Powder Coated Finish</option>
@@ -2159,13 +2297,13 @@
                 <option value="SS Hairline Finish">SS Hairline Finish</option>
                 <option value="MS Powder Coated Finish">MS Powder Coated Finish</option>
                 <option value="SS Mirror Finish">SS Mirror Finish</option>
-                <option value="SS Hairline Finish - Back Side Middle Panel SS Mirror Finish">SS Hairline Finish - Back Side Middle Panel SS Mirror Finish</option>
+                <option value="SS Hairline Finish - with Back Side Middle Panel SS Mirror Finish">SS Hairline Finish - with Back Side Middle Panel SS Mirror Finish</option>
               </select>
             </div>
 
             <div class="form-group">
               <label>Car Flooring <span class="req">*</span></label>
-              <select class="form-control lift-flooring" required>
+              <select class="form-control lift-flooring" required onchange="updateTechnicalSummary()">
                 <option value="" disabled selected>Select Car Flooring</option>
                 <option value="PVC Flooring">PVC Flooring</option>
                 <option value="PVC Flooring - Wooden Type">PVC Flooring - Wooden Type</option>
@@ -2200,7 +2338,7 @@
             <span>💰 Offer Price (Per Unit)</span>
             <span class="lift-offer-price-tag">Incl. 18% GST</span>
           </div>
-          <div class="lift-offer-price-val pending">Select lift specs to view offer price</div>
+          <div class="lift-offer-price-val pending">Complete all specifications to view offer price</div>
         </div>
       `;
 
@@ -2454,20 +2592,21 @@
 
     /* =========================================================
        BEST-FIT CLEAR DOOR WIDTH ENGINE
+       Allowed Door Sizes: 600, 650, 700, 800, 900, 1000, 1200 MM
        Rule irrespective of Centre / Telescopic opening door:
-       - Up to 5 Passengers : max 700 MM
+       - Up to 5 Passengers  : max 700 MM
        - 6, 8 & 10 Passengers: max 800 MM
        - 13 & 15 Passengers  : max 900 MM
-       - 16 Passengers & above: max 1000 MM
+       - 16 Passengers & above: max 1200 MM
        ========================================================= */
     function getMaxDoorWidthByCapacity(liftType, capacityVal) {
-      if (liftType === "GOODS") return 2000;
+      if (liftType === "GOODS") return 1200;
       const pax = parseInt(String(capacityVal || "").replace(/\D/g, ""), 10);
-      if (!pax) return 1000;
+      if (!pax) return 1200;
       if (pax <= 5) return 700;
       if (pax <= 10) return 800;
       if (pax <= 15) return 900;
-      return 1000;
+      return 1200;
     }
 
     function updateBestDoorWidth(card) {
@@ -2499,7 +2638,7 @@
       const capLimit = getMaxDoorWidthByCapacity(liftType, capVal);
       const effectiveMax = Math.min(rawMaxFromShaft, capLimit);
 
-      const standardWidths = [600, 650, 700, 750, 800, 900, 1000, 1100, 1200, 1400, 1500, 1600, 1800, 2000];
+      const standardWidths = [600, 650, 700, 800, 900, 1000, 1200];
       let bestWidth = null;
       for (let i = standardWidths.length - 1; i >= 0; i--) {
         if (standardWidths[i] <= effectiveMax) {
@@ -2530,6 +2669,7 @@
       const card = element.closest(".lift-card");
       if (!card) return;
       updateBestDoorWidth(card);
+      updateTechnicalSummary();
     }
 
     function validateShaftDimensions(cardOrElement) {
@@ -2618,7 +2758,7 @@
           `);
         } else {
           hasAnyCustomOrIncomplete = true;
-          const reasonText = (evalRes && evalRes.reason) ? evalRes.reason : "Select lift specs to view offer price";
+          const reasonText = (evalRes && evalRes.reason) ? evalRes.reason : "Complete all specifications to view offer price";
           if (priceDisplay) {
             priceDisplay.classList.add("pending");
             priceDisplay.textContent = reasonText;
@@ -2724,7 +2864,7 @@
 
       const siteLocationZone = document.getElementById("siteLocationZone").value;
       if (!siteLocationZone) {
-        showValidationAlert("Please select the Site Location Zone (Kolkata / Out Station).");
+        showValidationAlert("Please select the Site Location Zone.");
         document.getElementById("siteLocationZone").focus();
         return;
       }
