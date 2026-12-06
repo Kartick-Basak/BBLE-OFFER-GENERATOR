@@ -1303,6 +1303,11 @@
       machineTypeAdjustment: {
         Gearless: 0
       },
+      speedSurcharge: {
+        "1_0": 0,
+        "1_25": 25000,
+        "1_5": 50000
+      },
       doorVisionPerDoor: {
         "No Vision": 0,
         "Small Vision": 1200,
@@ -1556,6 +1561,10 @@
       const designerAdj = cfg.materialAdjustment[designerCabinDoor] || cfg.materialAdjustment.None || { cabin: 0, door: 0 };
       const mrAdj = cfg.machineRoomAdjustment[machineRoom];
       const machineAdj = cfg.machineTypeAdjustment[machineType];
+      const speedKey = normalizeSpeedConfigKey(spec.speed);
+      const speedAdj = (cfg.speedSurcharge && speedKey in cfg.speedSurcharge)
+        ? cfg.speedSurcharge[speedKey]
+        : 0;
       const doorVisionRate = cfg.doorVisionPerDoor[door];
       const msCabinFactor = passengerCapacity > 8 ? 0 : 1;
 
@@ -1594,6 +1603,7 @@
         (stops + 1) * matAdj.door +
         mrAdj +
         machineAdj +
+        speedAdj +
         (stops > 4 ? (stops - 4) * cfg.perStop.controller : 0) +
         (stops + 1) * doorVisionRate +
         designerAdj.cabin +
@@ -1634,6 +1644,15 @@
         ? otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," + lastThree
         : lastThree;
       return `₹ ${formattedInt}.00`;
+    }
+
+    function normalizeSpeedConfigKey(speedVal) {
+      const num = parseFloat(String(speedVal || "1.0").replace(/[^0-9.]+/g, ""));
+      if (!isNaN(num)) {
+        if (Math.abs(num - 1.25) < 0.01) return "1_25";
+        if (Math.abs(num - 1.5) < 0.01) return "1_5";
+      }
+      return "1_0";
     }
 
     function inferLocationZoneFromInputs(pinStr, stateStr, addrStr) {
@@ -1687,6 +1706,7 @@
       const mr = card.querySelector(".lift-mr")?.value || "";
       const traction = card.querySelector(".lift-traction")?.value || "";
       const capVal = card.querySelector(".lift-capacity")?.value || "";
+      const speed = card.querySelector(".lift-speed")?.value || "";
       const stops = parseInt(card.querySelector(".lift-stops")?.value, 10) || 0;
       const floors = (card.querySelector(".lift-floors")?.value || "").trim();
       const travel = (card.querySelector(".lift-travel")?.value || "").trim();
@@ -1725,6 +1745,7 @@
         Boolean(mr) &&
         traction === "Gearless" &&
         Boolean(capVal) &&
+        Boolean(speed) &&
         stops >= 2 &&
         Boolean(floors) &&
         Boolean(travel) &&
@@ -1765,6 +1786,7 @@
         material,
         machineRoom: mr,
         machineType: "Gearless",
+        speed,
         door: vision,
         designerCabinDoor,
         otherCosts
@@ -2171,8 +2193,8 @@
         <!-- Section 2: Capacity & Travel Parameters -->
         <div class="spec-section-block">
           <div class="spec-section-label">2. Capacity &amp; Travel Parameters</div>
-          <div class="grid-4">
-            <div class="form-group grp-capacity">
+          <div class="grid-2">
+            <div class="form-group grp-capacity" style="margin-bottom: 0;">
               <label class="capacity-label">Capacity (Persons) <span class="req">*</span></label>
               <select class="form-control lift-capacity" required onchange="handleCapacityChange(this)">
                 <option value="" disabled selected>Select Capacity</option>
@@ -2186,17 +2208,26 @@
               </select>
             </div>
 
-            <div class="form-group">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Speed (Mtr/sec) <span class="req">*</span></label>
+              <select class="form-control lift-speed" required disabled onchange="handleSpeedChange(this)" title="Changeable for Passenger Gearless lifts; auto-set by rule for other lifts">
+                <option value="" disabled selected>Select Speed</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-3" style="margin-bottom: 0;">
+            <div class="form-group" style="margin-bottom: 0;">
               <label>No. of Stops <span class="req">*</span></label>
               <input type="number" class="form-control lift-stops" value="" placeholder="" min="2" max="60" inputmode="numeric" required oninput="handleStopsChange(this)">
             </div>
 
-            <div class="form-group">
+            <div class="form-group" style="margin-bottom: 0;">
               <label>Serving Floors <span class="req">*</span></label>
               <input type="text" class="form-control lift-floors" value="" placeholder="" required oninput="updateTechnicalSummary()">
             </div>
 
-            <div class="form-group">
+            <div class="form-group" style="margin-bottom: 0;">
               <label>Travel Distance (Mtrs) <span class="req">*</span></label>
               <input type="text" class="form-control lift-travel" value="" placeholder="" required oninput="updateTechnicalSummary()">
             </div>
@@ -2205,7 +2236,6 @@
 
         <!-- Hidden parameters auto-computed -->
         <input type="hidden" class="lift-load" value="">
-        <input type="hidden" class="lift-speed" value="">
         <input type="hidden" class="lift-pit" value="">
         <input type="hidden" class="lift-headroom" value="">
         <input type="hidden" class="lift-powersupply" value="">
@@ -2511,6 +2541,72 @@
       updateTechnicalSummary();
     }
 
+    function handleSpeedChange(element) {
+      updateTechnicalSummary();
+    }
+
+    function updateSpeedControl(card) {
+      if (!card) return;
+
+      const type = card.querySelector(".lift-type")?.value || "";
+      const mr = card.querySelector(".lift-mr")?.value || "";
+      const traction = card.querySelector(".lift-traction")?.value || "";
+      const speedSelect = card.querySelector(".lift-speed");
+      if (!speedSelect) return;
+
+      const prevSpeed = speedSelect.value;
+
+      if (!type) {
+        speedSelect.innerHTML = '<option value="" disabled selected>Select Speed</option>';
+        speedSelect.disabled = true;
+        return;
+      }
+
+      if (type === "HOME LIFT") {
+        speedSelect.innerHTML = '<option value="0.3 Mtr/sec" selected>0.3 Mtr/sec</option>';
+        speedSelect.value = "0.3 Mtr/sec";
+        speedSelect.disabled = true;
+        return;
+      }
+
+      if (type === "GOODS") {
+        speedSelect.innerHTML = '<option value="0.5 Mtr/sec" selected>0.5 Mtr/sec</option>';
+        speedSelect.value = "0.5 Mtr/sec";
+        speedSelect.disabled = true;
+        return;
+      }
+
+      if (!mr || (mr === "MR" && !traction)) {
+        speedSelect.innerHTML = '<option value="" disabled selected>Select Speed</option>';
+        speedSelect.disabled = true;
+        return;
+      }
+
+      if (mr === "MR" && traction === "Geared") {
+        speedSelect.innerHTML = '<option value="0.63 Mtr/sec" selected>0.63 Mtr/sec</option>';
+        speedSelect.value = "0.63 Mtr/sec";
+        speedSelect.disabled = true;
+        return;
+      }
+
+      // Changeable ONLY for Passenger + Gearless (MR / MRL)
+      if (type === "PASSENGER" && traction === "Gearless") {
+        const passengerGearlessSpeeds = ["1.0 Mtr/sec", "1.25 Mtr/sec", "1.5 Mtr/sec"];
+        const activeSpeed = passengerGearlessSpeeds.includes(prevSpeed) ? prevSpeed : "1.0 Mtr/sec";
+        speedSelect.innerHTML = passengerGearlessSpeeds
+          .map(s => `<option value="${s}" ${s === activeSpeed ? "selected" : ""}>${s}</option>`)
+          .join("");
+        speedSelect.value = activeSpeed;
+        speedSelect.disabled = false;
+        return;
+      }
+
+      // All other lifts (e.g. Stretcher Gearless) follow existing rule and remain locked
+      speedSelect.innerHTML = '<option value="1.0 Mtr/sec" selected>1.0 Mtr/sec</option>';
+      speedSelect.value = "1.0 Mtr/sec";
+      speedSelect.disabled = true;
+    }
+
     function updateHiddenLiftFields(card) {
       if (!card) return;
 
@@ -2530,14 +2626,7 @@
         }
       }
 
-      const speedInput = card.querySelector(".lift-speed");
-      if (speedInput) {
-        if (type === "HOME LIFT") speedInput.value = "0.3 Mtr/sec";
-        else if (type === "GOODS") speedInput.value = "0.5 Mtr/sec";
-        else if (mr === "MR" && traction === "Geared") speedInput.value = "0.63 Mtr/sec";
-        else if (mr) speedInput.value = "1.0 Mtr/sec";
-        else speedInput.value = "";
-      }
+      updateSpeedControl(card);
 
       const pitInput = card.querySelector(".lift-pit");
       if (pitInput) {
@@ -2886,6 +2975,7 @@
         const mr = card.querySelector(".lift-mr").value;
         const traction = card.querySelector(".lift-traction").value;
         const capacity = card.querySelector(".lift-capacity").value;
+        const speedVal = card.querySelector(".lift-speed").value;
         const stops = card.querySelector(".lift-stops").value;
         const floors = card.querySelector(".lift-floors").value.trim();
         const travel = card.querySelector(".lift-travel").value.trim();
@@ -2904,6 +2994,7 @@
         if (!mr) { showValidationAlert(`Elevator #${num}: Please select Machine Room Config.`); return; }
         if (!traction) { showValidationAlert(`Elevator #${num}: Please select Traction Unit.`); return; }
         if (!capacity) { showValidationAlert(`Elevator #${num}: Please select Capacity.`); return; }
+        if (!speedVal) { showValidationAlert(`Elevator #${num}: Please select Speed.`); return; }
         if (!stops || parseInt(stops, 10) < 2) { showValidationAlert(`Elevator #${num}: Please enter valid No. of Stops (min 2).`); return; }
         if (!floors) { showValidationAlert(`Elevator #${num}: Please enter Serving Floors.`); return; }
         if (!travel) { showValidationAlert(`Elevator #${num}: Please enter Travel Distance.`); return; }
@@ -2920,10 +3011,15 @@
         const isGoods = liftType === "GOODS";
         const isHome = liftType === "HOME LIFT";
 
-        let computedSpeed = "1.0 Mtr/sec";
+        let computedSpeed = speedVal || "1.0 Mtr/sec";
         if (isHome) computedSpeed = "0.3 Mtr/sec";
         else if (isGoods) computedSpeed = "0.5 Mtr/sec";
         else if (mr === "MR" && traction === "Geared") computedSpeed = "0.63 Mtr/sec";
+        else if (liftType === "PASSENGER" && traction === "Gearless") {
+          computedSpeed = ["1.0 Mtr/sec", "1.25 Mtr/sec", "1.5 Mtr/sec"].includes(speedVal) ? speedVal : "1.0 Mtr/sec";
+        } else {
+          computedSpeed = "1.0 Mtr/sec";
+        }
 
         const computedPit = isHome ? "1000 MM" : "1600 MM";
 
