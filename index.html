@@ -1382,27 +1382,30 @@
 
       const normalizedMap = Object.assign({}, flatMap);
       const excelSyncRules = {
-        "base.mechanicalKit": { oldVal: 267000, newVal: 325500 },
-        "perStop.mechanical": { oldVal: 27500, newVal: 30000 },
-        "passengerSurcharge.8": { oldVal: 15000, newVal: 26250 },
-        "passengerSurcharge.10": { oldVal: 50000, newVal: 94500 },
-        "passengerSurcharge.13": { oldVal: 110000, newVal: 199500 },
-        "passengerSurcharge.15": { oldVal: 130000, newVal: 231000 },
-        "installationPerStop.MRL": { oldVal: 9000, newVal: 10500 },
-        "installationPerStop.MR": { oldVal: 10000, newVal: 8500 },
-        "locationInstallPerStop.DURGAPUR": { oldVal: 2000, newVal: 4000 },
-        "locationInstallPerStop.SILIGURI": { oldVal: 2000, newVal: 5000 },
-        "locationInstallPerStop.KALYANI": { oldVal: 0, newVal: 2000 },
-        "freightBase.DURGAPUR": { oldVal: 48000, newVal: 45000 },
-        "freightBase.SILIGURI": { oldVal: 52000, newVal: 54000 },
-        "freightBase.KALYANI": { oldVal: 42000, newVal: 50000 },
-        "speedSurcharge.1_25": { oldVal: 25000, newVal: 35000 },
-        "speedSurcharge.1_5": { oldVal: 50000, newVal: 70000 },
-        "offerRoundingNearest": { oldVal: 1000, newVal: 0 }
+        "base.mechanicalKit": { oldVals: [267000], newVal: 325500 },
+        "perStop.mechanical": { oldVals: [27500], newVal: 30000 },
+        "passengerSurcharge.8": { oldVals: [15000], newVal: 26250 },
+        "passengerSurcharge.10": { oldVals: [50000], newVal: 94500 },
+        "passengerSurcharge.13": { oldVals: [110000], newVal: 199500 },
+        "passengerSurcharge.15": { oldVals: [130000], newVal: 231000 },
+        "installationPerStop.MRL": { oldVals: [9000], newVal: 10500 },
+        "installationPerStop.MR": { oldVals: [10000], newVal: 8500 },
+        "locationInstallPerStop.DURGAPUR": { oldVals: [0, 2000, 3000], newVal: 4000 },
+        "locationInstallPerStop.SILIGURI": { oldVals: [0, 2000, 3000], newVal: 5000 },
+        "locationInstallPerStop.KALYANI": { oldVals: [0, 1000], newVal: 2000 },
+        "locationInstallPerStop.HOWRAH": { oldVals: [1000, 2000], newVal: 0 },
+        "freightBase.DURGAPUR": { oldVals: [48000, 50000, 52000], newVal: 45000 },
+        "freightBase.SILIGURI": { oldVals: [52000, 55000, 60000], newVal: 54000 },
+        "freightBase.KALYANI": { oldVals: [42000, 45000, 48000], newVal: 50000 },
+        "freightBase.HOWRAH": { oldVals: [42000, 45000], newVal: 40000 },
+        "speedSurcharge.1_25": { oldVals: [25000, 30000], newVal: 35000 },
+        "speedSurcharge.1_5": { oldVals: [50000, 60000], newVal: 70000 },
+        "offerRoundingNearest": { oldVals: [100, 1000], newVal: 0 }
       };
 
       for (const [k, rule] of Object.entries(excelSyncRules)) {
-        if (parseConfigNumber(normalizedMap[k]) === rule.oldVal) {
+        const currentNum = parseConfigNumber(normalizedMap[k]);
+        if (!isNaN(currentNum) && rule.oldVals.includes(currentNum)) {
           normalizedMap[k] = rule.newVal;
         }
       }
@@ -2595,29 +2598,6 @@
       }
 
       syncOverloadSensorByCapacity(card);
-      updateBestDoorWidth(card);
-      updateTechnicalSummary();
-    }
-
-    function handleCapacityChange(element) {
-      const card = element.closest(".lift-card");
-      if (!card) return;
-
-      const type = card.querySelector(".lift-type").value;
-      const loadInput = card.querySelector(".lift-load");
-
-      if (type === "GOODS") {
-        const kgVal = card.querySelector(".lift-capacity").value;
-        if (loadInput && kgVal) {
-          loadInput.value = kgVal.includes("Kg") ? kgVal : `${kgVal} Kg`;
-        }
-      } else {
-        const pax = parseInt(card.querySelector(".lift-capacity").value, 10);
-        if (loadInput && pax) {
-          loadInput.value = `${pax * 68} Kg`;
-        }
-      }
-
       updateBestDoorWidth(card);
       updateTechnicalSummary();
     }
