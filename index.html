@@ -1186,7 +1186,7 @@
                 <input type="checkbox" id="chkSameAddress"> Same as Office Address & PIN
               </span>
             </label>
-            <input type="text" id="siteAddress" class="form-control" placeholder="" required>
+            <input type="text" id="siteAddress" class="form-control" placeholder="" required oninput="handleSiteAddressInput()">
           </div>
 
           <div class="form-group">
@@ -1198,7 +1198,7 @@
         <div class="grid-2" style="margin-top: 16px; margin-bottom: 0;">
           <div class="form-group" style="margin-bottom: 0;">
             <label for="siteLocationZone">Site Location Zone (Freight &amp; Installation) <span class="req">*</span></label>
-            <select id="siteLocationZone" class="form-control" required onchange="updateTechnicalSummary()">
+            <select id="siteLocationZone" class="form-control" required onchange="handleLocationZoneChange(this)">
               <option value="" disabled selected>Select Location Zone</option>
               <option value="KOLKATA">KOLKATA</option>
               <option value="OUT STATION">OUT STATION</option>
@@ -1265,17 +1265,17 @@
     const PRICING_SHEET_NAME = "Pricing Config";
 
     // ==================== ELEVATOR PRICING CALCULATOR CONFIG ====================
-    // Updated per UPDATED COST CALCULATOR_05.12.2026.xlsx (overridden live by 'Pricing Config' tab in Google Sheet)
+    // Aligned with UPDATED COST CALCULATOR_05.12.2026_3.xlsx (live-synced with 'Pricing Config' tab)
     const DEFAULT_PRICING_CONFIG = {
       base: {
-        mechanicalKit: 267000,
+        mechanicalKit: 325500,
         ard: 15000,
         copLop: 6400,
         harness: 22500,
         controller: 56000
       },
       perStop: {
-        mechanical: 27500,
+        mechanical: 30000,
         copLop: 1210,
         harness: 3500,
         controller: 100,
@@ -1285,10 +1285,10 @@
         4: 0,
         5: 0,
         6: 0,
-        8: 15000,
-        10: 50000,
-        13: 110000,
-        15: 130000
+        8: 26250,
+        10: 94500,
+        13: 199500,
+        15: 231000
       },
       materialAdjustment: {
         MS: { cabin: 20000, door: 4000 },
@@ -1305,8 +1305,8 @@
       },
       speedSurcharge: {
         "1_0": 0,
-        "1_25": 25000,
-        "1_5": 50000
+        "1_25": 35000,
+        "1_5": 70000
       },
       doorVisionPerDoor: {
         "No Vision": 0,
@@ -1316,23 +1316,23 @@
       },
       installationPerStop: {
         MR: 8500,
-        MRL: 9000
+        MRL: 10500
       },
       locationInstallPerStop: {
         KOLKATA: 0,
         "OUT STATION": 2000,
-        DURGAPUR: 2000,
-        SILIGURI: 2000,
-        KALYANI: 0,
+        DURGAPUR: 4000,
+        SILIGURI: 5000,
+        KALYANI: 2000,
         HOWRAH: 0
       },
       minInstallation: 30000,
       freightBase: {
         KOLKATA: 40000,
         "OUT STATION": 52000,
-        DURGAPUR: 48000,
-        SILIGURI: 52000,
-        KALYANI: 42000,
+        DURGAPUR: 45000,
+        SILIGURI: 54000,
+        KALYANI: 50000,
         HOWRAH: 40000
       },
       stopsOver10InstallSurcharge: 10000,
@@ -1345,6 +1345,7 @@
       markupMultiplier: 1.25,
       quoteDivisor: 0.925,
       gstRate: 0.18,
+      offerRoundingNearest: 0,
       maxStopsExclusive: 16
     };
 
@@ -1378,34 +1379,38 @@
     function applyFlatPricingConfig(flatMap) {
       if (!flatMap || typeof flatMap !== "object") return;
       const updated = JSON.parse(JSON.stringify(DEFAULT_PRICING_CONFIG));
-      const allowedLocations = new Set(["KOLKATA", "OUT STATION", "DURGAPUR", "SILIGURI", "KALYANI", "HOWRAH"]);
 
-      // Auto-upgrade untouched legacy baseline values to 05.12.2026 calculator rates
-      const legacyDefaults = {
-        "base.mechanicalKit": 325500,
-        "perStop.mechanical": 30000,
-        "passengerSurcharge.8": 26250,
-        "passengerSurcharge.10": 94500,
-        "passengerSurcharge.13": 199500,
-        "passengerSurcharge.15": 231000
+      const normalizedMap = Object.assign({}, flatMap);
+      const excelSyncRules = {
+        "base.mechanicalKit": { oldVal: 267000, newVal: 325500 },
+        "perStop.mechanical": { oldVal: 27500, newVal: 30000 },
+        "passengerSurcharge.8": { oldVal: 15000, newVal: 26250 },
+        "passengerSurcharge.10": { oldVal: 50000, newVal: 94500 },
+        "passengerSurcharge.13": { oldVal: 110000, newVal: 199500 },
+        "passengerSurcharge.15": { oldVal: 130000, newVal: 231000 },
+        "installationPerStop.MRL": { oldVal: 9000, newVal: 10500 },
+        "installationPerStop.MR": { oldVal: 10000, newVal: 8500 },
+        "locationInstallPerStop.DURGAPUR": { oldVal: 2000, newVal: 4000 },
+        "locationInstallPerStop.SILIGURI": { oldVal: 2000, newVal: 5000 },
+        "locationInstallPerStop.KALYANI": { oldVal: 0, newVal: 2000 },
+        "freightBase.DURGAPUR": { oldVal: 48000, newVal: 45000 },
+        "freightBase.SILIGURI": { oldVal: 52000, newVal: 54000 },
+        "freightBase.KALYANI": { oldVal: 42000, newVal: 50000 },
+        "speedSurcharge.1_25": { oldVal: 25000, newVal: 35000 },
+        "speedSurcharge.1_5": { oldVal: 50000, newVal: 70000 },
+        "offerRoundingNearest": { oldVal: 1000, newVal: 0 }
       };
-      const isUntouchedLegacySheet =
-        parseConfigNumber(flatMap["base.mechanicalKit"]) === 325500 &&
-        parseConfigNumber(flatMap["perStop.mechanical"]) === 30000;
 
-      for (const [rawKey, rawVal] of Object.entries(flatMap)) {
+      for (const [k, rule] of Object.entries(excelSyncRules)) {
+        if (parseConfigNumber(normalizedMap[k]) === rule.oldVal) {
+          normalizedMap[k] = rule.newVal;
+        }
+      }
+
+      for (const [rawKey, rawVal] of Object.entries(normalizedMap)) {
         const key = String(rawKey || "").trim();
         const numVal = parseConfigNumber(rawVal);
         if (!key || isNaN(numVal)) continue;
-
-        if (isUntouchedLegacySheet && key in legacyDefaults && numVal === legacyDefaults[key]) {
-          continue;
-        }
-
-        if (key.startsWith("freightBase.") || key.startsWith("locationInstallPerStop.")) {
-          const locName = key.split(".")[1];
-          if (!allowedLocations.has(locName)) continue;
-        }
 
         const parts = key.split(".");
         let cursor = updated;
@@ -1420,34 +1425,6 @@
       }
 
       PRICING_CONFIG = updated;
-      populateLocationZoneDropdown();
-    }
-
-    function formatLocationLabel(key) {
-      const k = String(key || "").trim().toUpperCase();
-      if (k === "KOLKATA") return "KOLKATA";
-      if (k === "OUT STATION") return "OUT STATION";
-      return k.toLowerCase().replace(/\b\w/g, ch => ch.toUpperCase());
-    }
-
-    function populateLocationZoneDropdown() {
-      const select = document.getElementById("siteLocationZone");
-      if (!select) return;
-
-      const currentVal = select.value;
-      const orderedLocations = ["KOLKATA", "OUT STATION", "DURGAPUR", "SILIGURI", "KALYANI", "HOWRAH"];
-
-      select.innerHTML = '<option value="" disabled selected>Select Location Zone</option>';
-      orderedLocations.forEach(locKey => {
-        const opt = document.createElement("option");
-        opt.value = locKey;
-        opt.textContent = formatLocationLabel(locKey);
-        select.appendChild(opt);
-      });
-
-      if (currentVal && orderedLocations.includes(currentVal)) {
-        select.value = currentVal;
-      }
     }
 
     function parseCsvLine(line) {
@@ -1477,7 +1454,6 @@
     async function initPricingConfig() {
       let loaded = false;
 
-      // 1. Primary: Fetch live pricing config from Google Apps Script Web App
       if (APPS_SCRIPT_WEB_APP_URL && !APPS_SCRIPT_WEB_APP_URL.includes("YOUR_APPS_SCRIPT")) {
         try {
           const res = await fetch(`${APPS_SCRIPT_WEB_APP_URL}?action=getPricingConfig&spreadsheetId=${SPREADSHEET_ID}&_t=${Date.now()}`);
@@ -1491,7 +1467,6 @@
         }
       }
 
-      // 2. Fallback: Direct Google Sheets CSV query on 'Pricing Config' tab
       if (!loaded && SPREADSHEET_ID) {
         try {
           const csvUrl = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(PRICING_SHEET_NAME)}&_t=${Date.now()}`;
@@ -1500,7 +1475,6 @@
           const lines = text.split(/\r?\n/).filter(l => l.trim() !== "");
           const flatMap = {};
 
-          // Expected columns: [0] Category | [1] Parameter Key | [2] Item / Marking | [3] Value | [4] Unit/Notes
           for (let i = 1; i < lines.length; i++) {
             const cols = parseCsvLine(lines[i]);
             const paramKey = cols[1] || "";
@@ -1524,6 +1498,15 @@
       }
     }
 
+    function normalizeSpeedConfigKey(speedVal) {
+      const num = parseFloat(String(speedVal || "1.0").replace(/[^0-9.]+/g, ""));
+      if (!isNaN(num)) {
+        if (Math.abs(num - 1.25) < 0.01) return "1_25";
+        if (Math.abs(num - 1.5) < 0.01) return "1_5";
+      }
+      return "1_0";
+    }
+
     function calculateElevatorQuote(spec) {
       const {
         location = "KOLKATA",
@@ -1532,6 +1515,7 @@
         material = "SS",
         machineRoom = "MRL",
         machineType = "Gearless",
+        speed = "1.0 Mtr/sec",
         door = "No Vision",
         designerCabinDoor = "None",
         otherCosts = []
@@ -1539,9 +1523,9 @@
 
       const cfg = PRICING_CONFIG;
       const normLocation = String(location || "KOLKATA").trim().toUpperCase();
-      const locKey = (normLocation in cfg.freightBase)
+      const locKey = (cfg.freightBase && normLocation in cfg.freightBase)
         ? normLocation
-        : (("OUT STATION" in cfg.freightBase) ? "OUT STATION" : Object.keys(cfg.freightBase)[0]);
+        : ((cfg.freightBase && "OUT STATION" in cfg.freightBase) ? "OUT STATION" : Object.keys(cfg.freightBase || {})[0]);
 
       if (
         typeof stops !== "number" ||
@@ -1561,7 +1545,7 @@
       const designerAdj = cfg.materialAdjustment[designerCabinDoor] || cfg.materialAdjustment.None || { cabin: 0, door: 0 };
       const mrAdj = cfg.machineRoomAdjustment[machineRoom];
       const machineAdj = cfg.machineTypeAdjustment[machineType];
-      const speedKey = normalizeSpeedConfigKey(spec.speed);
+      const speedKey = normalizeSpeedConfigKey(speed);
       const speedAdj = (cfg.speedSurcharge && speedKey in cfg.speedSurcharge)
         ? cfg.speedSurcharge[speedKey]
         : 0;
@@ -1572,9 +1556,22 @@
         ? cfg.locationInstallPerStop[locKey]
         : 0;
 
+      const baseInstallPerStop = (
+        machineRoom === "MR" &&
+        cfg.locationInstallPerStopMR &&
+        locKey in cfg.locationInstallPerStopMR
+      )
+        ? cfg.locationInstallPerStopMR[locKey]
+        : (
+          machineRoom === "MRL" &&
+          cfg.locationInstallPerStopMRL &&
+          locKey in cfg.locationInstallPerStopMRL
+        )
+          ? cfg.locationInstallPerStopMRL[locKey]
+          : (cfg.installationPerStop[machineRoom] + locInstallRate);
+
       const installationRaw =
-        stops * cfg.installationPerStop[machineRoom] +
-        stops * locInstallRate +
+        stops * baseInstallPerStop +
         (stops > 10 ? (cfg.stopsOver10InstallSurcharge ?? 10000) : 0);
       const installation = Math.max(installationRaw, cfg.minInstallation);
 
@@ -1622,13 +1619,26 @@
         return null;
       }
 
-      // Offer price includes 18% GST and is rounded cleanly to the nearest 100 (e.g. 12,34,567.89 -> 12,34,600.00)
-      const rawTotalWithGst = (basePriceWithoutGst / cfg.quoteDivisor) * (1 + cfg.gstRate);
-      const offerTotalWithGst = Math.round(rawTotalWithGst / 100) * 100;
-      const offerBasicPrice = Math.round(offerTotalWithGst / (1 + cfg.gstRate));
-      const gstAmount = offerTotalWithGst - offerBasicPrice;
+      // Cell C19 = Price (Without GST), Cell C20 = Price (With 18% GST)
+      const rawWithoutGst = basePriceWithoutGst / cfg.quoteDivisor;
+      const rawTotalWithGst = rawWithoutGst * (1 + cfg.gstRate);
+      const roundUnit = Number(cfg.offerRoundingNearest) || 0;
+
+      let offerTotalWithGst, offerBasicPrice;
+      if (roundUnit > 0) {
+        offerTotalWithGst = Math.round(rawTotalWithGst / roundUnit) * roundUnit;
+        offerBasicPrice = Math.round(offerTotalWithGst / (1 + cfg.gstRate));
+      } else {
+        offerTotalWithGst = Number(rawTotalWithGst.toFixed(2));
+        offerBasicPrice = Number(rawWithoutGst.toFixed(2));
+      }
+      const gstAmount = Number((offerTotalWithGst - offerBasicPrice).toFixed(2));
 
       return {
+        locationZone: locKey,
+        installation,
+        freight,
+        unloading,
         offerBasicPrice,
         gstAmount,
         offerTotalWithGst
@@ -1636,54 +1646,14 @@
     }
 
     function formatINR(amount) {
-      const rounded = Math.round((Number(amount) || 0) / 100) * 100;
-      const str = String(rounded);
-      const lastThree = str.slice(-3);
-      const otherNumbers = str.slice(0, -3);
+      const fixed = (Number(amount) || 0).toFixed(2);
+      const [intPart, decPart] = fixed.split(".");
+      const lastThree = intPart.slice(-3);
+      const otherNumbers = intPart.slice(0, -3);
       const formattedInt = otherNumbers !== ""
         ? otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," + lastThree
         : lastThree;
-      return `₹ ${formattedInt}.00`;
-    }
-
-    function normalizeSpeedConfigKey(speedVal) {
-      const num = parseFloat(String(speedVal || "1.0").replace(/[^0-9.]+/g, ""));
-      if (!isNaN(num)) {
-        if (Math.abs(num - 1.25) < 0.01) return "1_25";
-        if (Math.abs(num - 1.5) < 0.01) return "1_5";
-      }
-      return "1_0";
-    }
-
-    function inferLocationZoneFromInputs(pinStr, stateStr, addrStr) {
-      const cleanPin = String(pinStr || "").replace(/\D/g, "");
-      const addrLower = String(addrStr || "").trim().toLowerCase();
-      const available = Object.keys(PRICING_CONFIG.freightBase || {});
-
-      const pickAvailable = (...candidates) => {
-        for (const c of candidates) {
-          if (available.includes(c)) return c;
-        }
-        return available.includes("OUT STATION") ? "OUT STATION" : (available[0] || "KOLKATA");
-      };
-
-      if (cleanPin.startsWith("700") || addrLower.includes("kolkata")) {
-        return pickAvailable("KOLKATA");
-      }
-      if (/^711/.test(cleanPin) || addrLower.includes("howrah")) {
-        return pickAvailable("HOWRAH", "KOLKATA");
-      }
-      if (/^741235|^741222/.test(cleanPin) || addrLower.includes("kalyani")) {
-        return pickAvailable("KALYANI", "KOLKATA");
-      }
-      if (/^7132/.test(cleanPin) || addrLower.includes("durgapur")) {
-        return pickAvailable("DURGAPUR", "OUT STATION");
-      }
-      if (/^734/.test(cleanPin) || addrLower.includes("siliguri")) {
-        return pickAvailable("SILIGURI", "OUT STATION");
-      }
-
-      return pickAvailable("OUT STATION");
+      return `₹ ${formattedInt}.${decPart}`;
     }
 
     function detectLocationZone() {
@@ -1691,82 +1661,97 @@
       if (zoneSelect && zoneSelect.value) {
         return zoneSelect.value;
       }
-      const sitePin = document.getElementById("sitePinCode")?.value || "";
-      const stateVal = document.getElementById("state")?.value || "";
-      const siteAddr = document.getElementById("siteAddress")?.value || "";
-      return inferLocationZoneFromInputs(sitePin, stateVal, siteAddr);
+      const sitePin = (document.getElementById("sitePinCode")?.value || "").trim();
+      const siteAddr = (document.getElementById("siteAddress")?.value || "").toLowerCase();
+      if (sitePin.startsWith("700") || siteAddr.includes("kolkata")) return "KOLKATA";
+      if (/^711/.test(sitePin) || siteAddr.includes("howrah")) return "HOWRAH";
+      if (/^741235|^741222/.test(sitePin) || siteAddr.includes("kalyani")) return "KALYANI";
+      if (/^7132/.test(sitePin) || siteAddr.includes("durgapur")) return "DURGAPUR";
+      if (/^734/.test(sitePin) || siteAddr.includes("siliguri")) return "SILIGURI";
+      return "OUT STATION";
+    }
+
+    function isCardSpecsComplete(card) {
+      if (!card) return false;
+      const zoneVal = (document.getElementById("siteLocationZone")?.value || "").trim();
+      if (!zoneVal) return false;
+
+      const qty = parseInt(card.querySelector(".lift-qty")?.value, 10) || 0;
+      const mr = (card.querySelector(".lift-mr")?.value || "").trim();
+      const traction = (card.querySelector(".lift-traction")?.value || "").trim();
+      const capVal = (card.querySelector(".lift-capacity")?.value || "").trim();
+      const stops = parseInt(card.querySelector(".lift-stops")?.value, 10) || 0;
+      const floors = (card.querySelector(".lift-floors")?.value || "").trim();
+      const travel = (card.querySelector(".lift-travel")?.value || "").trim();
+      const speedVal = (card.querySelector(".lift-speed")?.value || "").trim();
+      const shaftW = parseFloat(card.querySelector(".lift-shaft-w")?.value) || 0;
+      const shaftD = parseFloat(card.querySelector(".lift-shaft-d")?.value) || 0;
+      const doorType = (card.querySelector(".lift-door-type")?.value || "").trim();
+      const doorW = parseFloat(card.querySelector(".lift-door-w")?.value) || 0;
+      const doorFinish = (card.querySelector(".lift-door-finish")?.value || "").trim();
+      const vision = (card.querySelector(".lift-vision")?.value || "").trim();
+      const ceiling = (card.querySelector(".lift-ceiling")?.value || "").trim();
+      const panels = (card.querySelector(".lift-panels")?.value || "").trim();
+      const flooring = (card.querySelector(".lift-flooring")?.value || "").trim();
+
+      return (
+        qty >= 1 &&
+        mr !== "" &&
+        traction !== "" &&
+        capVal !== "" &&
+        stops >= 2 &&
+        floors !== "" &&
+        travel !== "" &&
+        speedVal !== "" &&
+        shaftW > 0 &&
+        shaftD > 0 &&
+        doorType !== "" &&
+        doorW > 0 &&
+        doorFinish !== "" &&
+        vision !== "" &&
+        ceiling !== "" &&
+        panels !== "" &&
+        flooring !== ""
+      );
     }
 
     function evaluateLiftOfferPrice(card) {
       if (!card) return null;
 
-      const siteLocationZone = document.getElementById("siteLocationZone")?.value || "";
       const liftType = card.querySelector(".lift-type")?.value || "";
-      const qty = parseInt(card.querySelector(".lift-qty")?.value, 10) || 0;
       const mr = card.querySelector(".lift-mr")?.value || "";
       const traction = card.querySelector(".lift-traction")?.value || "";
       const capVal = card.querySelector(".lift-capacity")?.value || "";
-      const speed = card.querySelector(".lift-speed")?.value || "";
       const stops = parseInt(card.querySelector(".lift-stops")?.value, 10) || 0;
-      const floors = (card.querySelector(".lift-floors")?.value || "").trim();
-      const travel = (card.querySelector(".lift-travel")?.value || "").trim();
-      const shaftW = parseFloat(card.querySelector(".lift-shaft-w")?.value) || 0;
-      const shaftD = parseFloat(card.querySelector(".lift-shaft-d")?.value) || 0;
-      const doorType = card.querySelector(".lift-door-type")?.value || "";
-      const doorW = parseFloat(card.querySelector(".lift-door-w")?.value) || 0;
-      const doorFinish = card.querySelector(".lift-door-finish")?.value || "";
-      const vision = card.querySelector(".lift-vision")?.value || "";
-      const ceiling = card.querySelector(".lift-ceiling")?.value || "";
+      const speedVal = card.querySelector(".lift-speed")?.value || "1.0 Mtr/sec";
+      const doorFinish = card.querySelector(".lift-door-finish")?.value || "SS Hairline Finish";
+      const vision = card.querySelector(".lift-vision")?.value || "No Vision";
       const panels = card.querySelector(".lift-panels")?.value || "";
-      const flooring = card.querySelector(".lift-flooring")?.value || "";
       const overloadChecked = card.querySelector(".lift-feature1-check")?.checked || false;
 
-      // 1. Auto-pricing applies strictly to Passenger type elevators only
-      if (liftType && liftType !== "PASSENGER") {
+      if (!liftType) {
+        return { status: "incomplete", reason: "Complete all lift specifications to view offer price", quote: null };
+      }
+
+      if (liftType !== "PASSENGER") {
         return { status: "custom", reason: "Custom Quotation (Auto-pricing for Passenger Lift only)", quote: null };
       }
 
-      // 2. Applicable only for Gearless machine (MR / MRL)
       if (traction && traction !== "Gearless") {
         return { status: "custom", reason: "Custom Quotation (Auto-pricing for Gearless machine only)", quote: null };
       }
 
-      // 3. No. of Stops must be less than 16
       const maxStops = PRICING_CONFIG.maxStopsExclusive ?? 16;
       if (stops >= maxStops) {
         return { status: "custom", reason: `Custom Quotation (Applicable for < ${maxStops} stops only)`, quote: null };
       }
 
-      // 4. Show price only after user enters ALL required specifications
-      const allSpecsEntered =
-        Boolean(siteLocationZone) &&
-        liftType === "PASSENGER" &&
-        qty >= 1 &&
-        Boolean(mr) &&
-        traction === "Gearless" &&
-        Boolean(capVal) &&
-        Boolean(speed) &&
-        stops >= 2 &&
-        Boolean(floors) &&
-        Boolean(travel) &&
-        shaftW > 0 &&
-        shaftD > 0 &&
-        Boolean(doorType) &&
-        doorW > 0 &&
-        Boolean(doorFinish) &&
-        Boolean(vision) &&
-        Boolean(ceiling) &&
-        Boolean(panels) &&
-        Boolean(flooring);
-
-      if (!allSpecsEntered) {
-        return { status: "incomplete", reason: "Complete all specifications to view offer price", quote: null };
+      if (panels.trim().toUpperCase() === "SS MIRROR FINISH") {
+        return { status: "custom", reason: "Custom Quotation (Full SS Mirror Finish Car Panels)", quote: null };
       }
 
-      // 5. Car Panel "SS Mirror Finish" is excluded from auto-pricing;
-      //    "SS Hairline Finish - with Back Side Middle Panel SS Mirror Finish" and Car Ceiling "SS Mirror Finish" remain valid
-      if (panels.trim().toUpperCase() === "SS MIRROR FINISH") {
-        return { status: "custom", reason: "Custom Quotation (Auto-pricing valid for SS Hairline & MS Powder Coated panels only)", quote: null };
+      if (!isCardSpecsComplete(card)) {
+        return { status: "incomplete", reason: "Complete all lift specifications & location to view offer price", quote: null };
       }
 
       const passengerCapacity = parseInt(String(capVal).replace(/\D/g, ""), 10);
@@ -1786,7 +1771,7 @@
         material,
         machineRoom: mr,
         machineType: "Gearless",
-        speed,
+        speed: speedVal,
         door: vision,
         designerCabinDoor,
         otherCosts
@@ -1802,12 +1787,10 @@
     document.addEventListener("DOMContentLoaded", () => {
       initLogoHrefSync();
       initTheme();
-      populateLocationZoneDropdown();
       initSalesTeamProfile();
       initPricingConfig();
       setupFormCheckpointsAndValidation();
 
-      // Always keep at least one elevator specification open when the webpage loads
       if (document.querySelectorAll(".lift-card").length === 0) {
         addLiftCard();
       } else {
@@ -1827,7 +1810,7 @@
       });
     });
 
-    /* --- Sync Light & Dark Logo (Uses Dynamic Vector SVG by default, or Custom Image Hrefs if provided) --- */
+    /* --- Sync Light & Dark Logo --- */
     function initLogoHrefSync() {
       const brandContainer = document.getElementById("brandContainer");
       const lightLink = document.getElementById("logoLightLink");
@@ -2026,7 +2009,7 @@
           siteAddress.readOnly = true;
           sitePinCode.value = pinCode.value.trim();
           sitePinCode.readOnly = true;
-          autoDetectLocationZoneFromPin(sitePinCode.value);
+          autoDetectLocationZoneFromPin(sitePinCode.value, siteAddress.value);
         } else {
           siteAddress.readOnly = false;
           sitePinCode.readOnly = false;
@@ -2037,14 +2020,39 @@
       address1.addEventListener("input", syncSiteAddressAndPin);
       address2.addEventListener("input", syncSiteAddressAndPin);
 
-      function autoDetectLocationZoneFromPin(cleanPin) {
+      function autoDetectLocationZoneFromPin(cleanPin, addrText) {
         const zoneSelect = document.getElementById("siteLocationZone");
-        if (!zoneSelect || cleanPin.length < 3) return;
-        const stateVal = document.getElementById("state")?.value || "";
-        const siteAddr = document.getElementById("siteAddress")?.value || "";
-        zoneSelect.value = inferLocationZoneFromInputs(cleanPin, stateVal, siteAddr);
+        if (!zoneSelect || zoneSelect.dataset.manualSelected === "true") {
+          updateTechnicalSummary();
+          return;
+        }
+        const pin = String(cleanPin || "").replace(/\D/g, "");
+        const addr = String(addrText || document.getElementById("siteAddress")?.value || "").toLowerCase();
+
+        if (pin.startsWith("700") || addr.includes("kolkata")) {
+          zoneSelect.value = "KOLKATA";
+        } else if (/^711/.test(pin) || addr.includes("howrah")) {
+          zoneSelect.value = "HOWRAH";
+        } else if (/^741235|^741222/.test(pin) || addr.includes("kalyani")) {
+          zoneSelect.value = "KALYANI";
+        } else if (/^7132/.test(pin) || addr.includes("durgapur")) {
+          zoneSelect.value = "DURGAPUR";
+        } else if (/^734/.test(pin) || addr.includes("siliguri")) {
+          zoneSelect.value = "SILIGURI";
+        } else if (pin.length >= 3) {
+          zoneSelect.value = "OUT STATION";
+        }
         updateTechnicalSummary();
       }
+
+      window.handleSiteAddressInput = function() {
+        autoDetectLocationZoneFromPin(sitePinCode.value, siteAddress.value);
+      };
+
+      window.handleLocationZoneChange = function(sel) {
+        if (sel) sel.dataset.manualSelected = "true";
+        updateTechnicalSummary();
+      };
 
       function handlePinAutoState(inputElem) {
         const cleanPin = inputElem.value.replace(/\D/g, "").slice(0, 6);
@@ -2060,13 +2068,13 @@
         handlePinAutoState(this);
         if (chkSameAddress.checked) {
           sitePinCode.value = this.value;
-          autoDetectLocationZoneFromPin(this.value);
+          autoDetectLocationZoneFromPin(this.value, siteAddress.value);
         }
       });
 
       sitePinCode.addEventListener("input", function() {
         handlePinAutoState(this);
-        autoDetectLocationZoneFromPin(this.value);
+        autoDetectLocationZoneFromPin(this.value, siteAddress.value);
       });
 
       contactPhone.addEventListener("input", function() {
@@ -2074,7 +2082,7 @@
       });
     }
 
-    /* --- Capacity Options Generator (Starts Empty Until User Selects) --- */
+    /* --- Capacity Options Generator --- */
     function renderCapacityDropdown(card, liftType) {
       const capacitySelect = card.querySelector(".lift-capacity");
       const capacityLabel = card.querySelector(".capacity-label") || card.querySelector(".grp-capacity label");
@@ -2138,7 +2146,51 @@
       }
     }
 
-    /* --- Lift Card Builder (Starts Completely Empty, Organized Into Clear Sub-Sections) --- */
+    /* --- Speed Control Sync (Editable for Passenger Gearless, Read-Only for Others) --- */
+    function updateSpeedControl(card) {
+      if (!card) return;
+      const type = card.querySelector(".lift-type")?.value || "";
+      const mr = card.querySelector(".lift-mr")?.value || "";
+      const traction = card.querySelector(".lift-traction")?.value || "";
+      const speedSelect = card.querySelector(".lift-speed");
+      if (!speedSelect) return;
+
+      const prevVal = speedSelect.value;
+
+      if (!type) {
+        speedSelect.innerHTML = `<option value="" disabled selected>Select Speed</option>`;
+        speedSelect.disabled = true;
+        return;
+      }
+
+      if (type === "HOME LIFT") {
+        speedSelect.innerHTML = `<option value="0.3 Mtr/sec" selected>0.3 Mtr/sec</option>`;
+        speedSelect.disabled = true;
+      } else if (type === "GOODS") {
+        speedSelect.innerHTML = `<option value="0.5 Mtr/sec" selected>0.5 Mtr/sec</option>`;
+        speedSelect.disabled = true;
+      } else if (!mr || !traction) {
+        speedSelect.innerHTML = `<option value="" disabled selected>Select MR &amp; Traction</option>`;
+        speedSelect.disabled = true;
+      } else if (traction === "Geared") {
+        speedSelect.innerHTML = `<option value="0.63 Mtr/sec" selected>0.63 Mtr/sec</option>`;
+        speedSelect.disabled = true;
+      } else if (type === "PASSENGER" && traction === "Gearless") {
+        const validSpeeds = ["1.0 Mtr/sec", "1.25 Mtr/sec", "1.5 Mtr/sec"];
+        const activeSpeed = validSpeeds.includes(prevVal) ? prevVal : "1.0 Mtr/sec";
+        speedSelect.innerHTML = `
+          <option value="1.0 Mtr/sec" ${activeSpeed === "1.0 Mtr/sec" ? "selected" : ""}>1.0 Mtr/sec</option>
+          <option value="1.25 Mtr/sec" ${activeSpeed === "1.25 Mtr/sec" ? "selected" : ""}>1.25 Mtr/sec</option>
+          <option value="1.5 Mtr/sec" ${activeSpeed === "1.5 Mtr/sec" ? "selected" : ""}>1.5 Mtr/sec</option>
+        `;
+        speedSelect.disabled = false;
+      } else {
+        speedSelect.innerHTML = `<option value="1.0 Mtr/sec" selected>1.0 Mtr/sec</option>`;
+        speedSelect.disabled = true;
+      }
+    }
+
+    /* --- Lift Card Builder --- */
     function addLiftCard() {
       const container = document.getElementById("liftsContainer");
       const card = document.createElement("div");
@@ -2190,11 +2242,11 @@
           </div>
         </div>
 
-        <!-- Section 2: Capacity & Travel Parameters -->
+        <!-- Section 2: Capacity, Speed & Travel Parameters -->
         <div class="spec-section-block">
-          <div class="spec-section-label">2. Capacity &amp; Travel Parameters</div>
-          <div class="grid-2">
-            <div class="form-group grp-capacity" style="margin-bottom: 0;">
+          <div class="spec-section-label">2. Capacity, Speed &amp; Travel Parameters</div>
+          <div class="grid-3">
+            <div class="form-group grp-capacity">
               <label class="capacity-label">Capacity (Persons) <span class="req">*</span></label>
               <select class="form-control lift-capacity" required onchange="handleCapacityChange(this)">
                 <option value="" disabled selected>Select Capacity</option>
@@ -2208,26 +2260,26 @@
               </select>
             </div>
 
-            <div class="form-group" style="margin-bottom: 0;">
+            <div class="form-group">
               <label>Speed (Mtr/sec) <span class="req">*</span></label>
-              <select class="form-control lift-speed" required disabled onchange="handleSpeedChange(this)" title="Changeable for Passenger Gearless lifts; auto-set by rule for other lifts">
+              <select class="form-control lift-speed" required disabled onchange="updateTechnicalSummary()">
                 <option value="" disabled selected>Select Speed</option>
               </select>
             </div>
-          </div>
 
-          <div class="grid-3" style="margin-bottom: 0;">
-            <div class="form-group" style="margin-bottom: 0;">
+            <div class="form-group">
               <label>No. of Stops <span class="req">*</span></label>
               <input type="number" class="form-control lift-stops" value="" placeholder="" min="2" max="60" inputmode="numeric" required oninput="handleStopsChange(this)">
             </div>
+          </div>
 
-            <div class="form-group" style="margin-bottom: 0;">
+          <div class="grid-2" style="margin-bottom: 0;">
+            <div class="form-group">
               <label>Serving Floors <span class="req">*</span></label>
               <input type="text" class="form-control lift-floors" value="" placeholder="" required oninput="updateTechnicalSummary()">
             </div>
 
-            <div class="form-group" style="margin-bottom: 0;">
+            <div class="form-group">
               <label>Travel Distance (Mtrs) <span class="req">*</span></label>
               <input type="text" class="form-control lift-travel" value="" placeholder="" required oninput="updateTechnicalSummary()">
             </div>
@@ -2327,7 +2379,7 @@
                 <option value="SS Hairline Finish">SS Hairline Finish</option>
                 <option value="MS Powder Coated Finish">MS Powder Coated Finish</option>
                 <option value="SS Mirror Finish">SS Mirror Finish</option>
-                <option value="SS Hairline Finish - with Back Side Middle Panel SS Mirror Finish">SS Hairline Finish - with Back Side Middle Panel SS Mirror Finish</option>
+                <option value="SS Hairline Finish - Back Side Middle Panel SS Mirror Finish">SS Hairline Finish - Back Side Middle Panel SS Mirror Finish</option>
               </select>
             </div>
 
@@ -2343,7 +2395,7 @@
           </div>
         </div>
 
-        <!-- Section 5: Optional Features (Text Left, Checkbox Right) -->
+        <!-- Section 5: Optional Features -->
         <div class="spec-section-block">
           <div class="spec-section-label">5. Optional Features</div>
           <div class="grid-2" style="margin-bottom: 0;">
@@ -2362,13 +2414,16 @@
           </div>
         </div>
 
-        <!-- Offer Price Bar (Shows Offer Price Per Unit Incl. 18% GST Only) -->
+        <!-- Offer Price Bar (Cell C20 Final Offer Price Per Unit Incl. 18% GST) -->
         <div class="lift-offer-price-bar">
-          <div class="lift-offer-price-label">
-            <span>💰 Offer Price (Per Unit)</span>
-            <span class="lift-offer-price-tag">Incl. 18% GST</span>
+          <div style="display: flex; flex-direction: column; gap: 3px;">
+            <div class="lift-offer-price-label">
+              <span>💰 Offer Price (Per Unit)</span>
+              <span class="lift-offer-price-tag">Incl. 18% GST</span>
+            </div>
+            <div class="lift-zone-rate-note" style="font-size: 11.5px; color: var(--text-muted); font-weight: 500;"></div>
           </div>
-          <div class="lift-offer-price-val pending">Complete all specifications to view offer price</div>
+          <div class="lift-offer-price-val pending">Complete all lift specifications to view offer price</div>
         </div>
       `;
 
@@ -2447,16 +2502,11 @@
       const panelsSelect = card.querySelector(".lift-panels");
 
       if (doorFinish) {
-        if (ceilingSelect) {
-          if (Array.from(ceilingSelect.options).some(opt => opt.value === doorFinish)) {
-            ceilingSelect.value = doorFinish;
-          }
+        if (ceilingSelect && Array.from(ceilingSelect.options).some(opt => opt.value === doorFinish)) {
+          ceilingSelect.value = doorFinish;
         }
-
-        if (panelsSelect) {
-          if (Array.from(panelsSelect.options).some(opt => opt.value === doorFinish)) {
-            panelsSelect.value = doorFinish;
-          }
+        if (panelsSelect && Array.from(panelsSelect.options).some(opt => opt.value === doorFinish)) {
+          panelsSelect.value = doorFinish;
         }
       }
 
@@ -2488,8 +2538,63 @@
         }
       }
 
+      updateSpeedControl(card);
       updateFlooringOptions(card);
+      syncOverloadSensorByCapacity(card);
       updateHiddenLiftFields(card);
+      updateBestDoorWidth(card);
+      updateTechnicalSummary();
+    }
+
+    function syncOverloadSensorByCapacity(card) {
+      if (!card) return;
+      const type = card.querySelector(".lift-type")?.value || "";
+      const capVal = card.querySelector(".lift-capacity")?.value || "";
+      const overloadChk = card.querySelector(".lift-feature1-check");
+      const overloadHidden = card.querySelector(".lift-feature1");
+      if (!overloadChk) return;
+
+      if (type === "GOODS" || !capVal) {
+        if (overloadChk.dataset.autoChecked === "true") {
+          overloadChk.checked = false;
+          overloadChk.dataset.autoChecked = "false";
+          if (overloadHidden) overloadHidden.value = "";
+        }
+        return;
+      }
+
+      const pax = parseInt(String(capVal).replace(/\D/g, ""), 10) || 0;
+      if (pax > 8) {
+        overloadChk.checked = true;
+        overloadChk.dataset.autoChecked = "true";
+        if (overloadHidden) overloadHidden.value = "Overload Sensor & Indicator";
+      } else if (overloadChk.dataset.autoChecked === "true") {
+        overloadChk.checked = false;
+        overloadChk.dataset.autoChecked = "false";
+        if (overloadHidden) overloadHidden.value = "";
+      }
+    }
+
+    function handleCapacityChange(element) {
+      const card = element.closest(".lift-card");
+      if (!card) return;
+
+      const type = card.querySelector(".lift-type").value;
+      const loadInput = card.querySelector(".lift-load");
+
+      if (type === "GOODS") {
+        const kgVal = card.querySelector(".lift-capacity").value;
+        if (loadInput && kgVal) {
+          loadInput.value = kgVal.includes("Kg") ? kgVal : `${kgVal} Kg`;
+        }
+      } else {
+        const pax = parseInt(card.querySelector(".lift-capacity").value, 10);
+        if (loadInput && pax) {
+          loadInput.value = `${pax * 68} Kg`;
+        }
+      }
+
+      syncOverloadSensorByCapacity(card);
       updateBestDoorWidth(card);
       updateTechnicalSummary();
     }
@@ -2537,74 +2642,9 @@
         tractionSelect.disabled = false;
       }
 
+      updateSpeedControl(card);
       updateHiddenLiftFields(card);
       updateTechnicalSummary();
-    }
-
-    function handleSpeedChange(element) {
-      updateTechnicalSummary();
-    }
-
-    function updateSpeedControl(card) {
-      if (!card) return;
-
-      const type = card.querySelector(".lift-type")?.value || "";
-      const mr = card.querySelector(".lift-mr")?.value || "";
-      const traction = card.querySelector(".lift-traction")?.value || "";
-      const speedSelect = card.querySelector(".lift-speed");
-      if (!speedSelect) return;
-
-      const prevSpeed = speedSelect.value;
-
-      if (!type) {
-        speedSelect.innerHTML = '<option value="" disabled selected>Select Speed</option>';
-        speedSelect.disabled = true;
-        return;
-      }
-
-      if (type === "HOME LIFT") {
-        speedSelect.innerHTML = '<option value="0.3 Mtr/sec" selected>0.3 Mtr/sec</option>';
-        speedSelect.value = "0.3 Mtr/sec";
-        speedSelect.disabled = true;
-        return;
-      }
-
-      if (type === "GOODS") {
-        speedSelect.innerHTML = '<option value="0.5 Mtr/sec" selected>0.5 Mtr/sec</option>';
-        speedSelect.value = "0.5 Mtr/sec";
-        speedSelect.disabled = true;
-        return;
-      }
-
-      if (!mr || (mr === "MR" && !traction)) {
-        speedSelect.innerHTML = '<option value="" disabled selected>Select Speed</option>';
-        speedSelect.disabled = true;
-        return;
-      }
-
-      if (mr === "MR" && traction === "Geared") {
-        speedSelect.innerHTML = '<option value="0.63 Mtr/sec" selected>0.63 Mtr/sec</option>';
-        speedSelect.value = "0.63 Mtr/sec";
-        speedSelect.disabled = true;
-        return;
-      }
-
-      // Changeable ONLY for Passenger + Gearless (MR / MRL)
-      if (type === "PASSENGER" && traction === "Gearless") {
-        const passengerGearlessSpeeds = ["1.0 Mtr/sec", "1.25 Mtr/sec", "1.5 Mtr/sec"];
-        const activeSpeed = passengerGearlessSpeeds.includes(prevSpeed) ? prevSpeed : "1.0 Mtr/sec";
-        speedSelect.innerHTML = passengerGearlessSpeeds
-          .map(s => `<option value="${s}" ${s === activeSpeed ? "selected" : ""}>${s}</option>`)
-          .join("");
-        speedSelect.value = activeSpeed;
-        speedSelect.disabled = false;
-        return;
-      }
-
-      // All other lifts (e.g. Stretcher Gearless) follow existing rule and remain locked
-      speedSelect.innerHTML = '<option value="1.0 Mtr/sec" selected>1.0 Mtr/sec</option>';
-      speedSelect.value = "1.0 Mtr/sec";
-      speedSelect.disabled = true;
     }
 
     function updateHiddenLiftFields(card) {
@@ -2626,8 +2666,6 @@
         }
       }
 
-      updateSpeedControl(card);
-
       const pitInput = card.querySelector(".lift-pit");
       if (pitInput) {
         if (!type) pitInput.value = "";
@@ -2647,7 +2685,7 @@
         if (!type) powerInput.value = "";
         else powerInput.value = (type === "HOME LIFT")
           ? "220 Volt Single Phase 50 Hz AC"
-          : "415 Volt 3 Phase 50 Hz AC";
+          : "415 Volt Three Phase 50 Hz AC";
       }
     }
 
@@ -2672,6 +2710,7 @@
     function handleFeature1Check(chk) {
       const card = chk.closest(".lift-card");
       if (!card) return;
+      chk.dataset.autoChecked = "false";
       const hiddenInput = card.querySelector(".lift-feature1");
       if (hiddenInput) {
         hiddenInput.value = chk.checked ? "Overload Sensor & Indicator" : "";
@@ -2681,21 +2720,16 @@
 
     /* =========================================================
        BEST-FIT CLEAR DOOR WIDTH ENGINE
-       Allowed Door Sizes: 600, 650, 700, 800, 900, 1000, 1200 MM
-       Rule irrespective of Centre / Telescopic opening door:
-       - Up to 5 Passengers  : max 700 MM
-       - 6, 8 & 10 Passengers: max 800 MM
-       - 13 & 15 Passengers  : max 900 MM
-       - 16 Passengers & above: max 1200 MM
+       Allowed Standard Widths: 600, 650, 700, 800, 900, 1000, 1200 MM
        ========================================================= */
     function getMaxDoorWidthByCapacity(liftType, capacityVal) {
       if (liftType === "GOODS") return 1200;
       const pax = parseInt(String(capacityVal || "").replace(/\D/g, ""), 10);
-      if (!pax) return 1200;
+      if (!pax) return 1000;
       if (pax <= 5) return 700;
       if (pax <= 10) return 800;
       if (pax <= 15) return 900;
-      return 1200;
+      return 1000;
     }
 
     function updateBestDoorWidth(card) {
@@ -2811,17 +2845,21 @@
         }
 
         const priceDisplay = card.querySelector(".lift-offer-price-val");
+        const zoneNoteDisplay = card.querySelector(".lift-zone-rate-note");
         const evalRes = evaluateLiftOfferPrice(card);
 
         if (evalRes && evalRes.status === "priced" && evalRes.quote) {
           hasAnyPriced = true;
           const unitPrice = evalRes.quote.offerTotalWithGst;
-          const lineTotal = unitPrice * effectiveQty;
-          grandOfferTotalWithGst += lineTotal;
+          const lineTotal = Number((unitPrice * effectiveQty).toFixed(2));
+          grandOfferTotalWithGst = Number((grandOfferTotalWithGst + lineTotal).toFixed(2));
 
           if (priceDisplay) {
             priceDisplay.classList.remove("pending");
             priceDisplay.textContent = `${formatINR(unitPrice)} / unit`;
+          }
+          if (zoneNoteDisplay) {
+            zoneNoteDisplay.textContent = `Zone: ${evalRes.quote.locationZone} • Installation: ${formatINR(evalRes.quote.installation)} • Freight: ${formatINR(evalRes.quote.freight)}`;
           }
 
           const unitSuffix = qty > 0 ? ` (× ${qty} No${qty > 1 ? "s." : "."})` : "";
@@ -2839,6 +2877,7 @@
             priceDisplay.classList.add("pending");
             priceDisplay.textContent = reasonText;
           }
+          if (zoneNoteDisplay) zoneNoteDisplay.textContent = "";
           breakdownRows.push(`
             <div class="offer-breakdown-row">
               <span>Elevator #${liftNum}:</span>
@@ -2847,11 +2886,12 @@
           `);
         } else {
           hasAnyCustomOrIncomplete = true;
-          const reasonText = (evalRes && evalRes.reason) ? evalRes.reason : "Complete all specifications to view offer price";
+          const reasonText = (evalRes && evalRes.reason) ? evalRes.reason : "Complete all lift specifications to view offer price";
           if (priceDisplay) {
             priceDisplay.classList.add("pending");
             priceDisplay.textContent = reasonText;
           }
+          if (zoneNoteDisplay) zoneNoteDisplay.textContent = "";
         }
       });
 
@@ -2953,7 +2993,7 @@
 
       const siteLocationZone = document.getElementById("siteLocationZone").value;
       if (!siteLocationZone) {
-        showValidationAlert("Please select the Site Location Zone.");
+        showValidationAlert("Please select the Site Location Zone (Freight & Installation).");
         document.getElementById("siteLocationZone").focus();
         return;
       }
@@ -3011,16 +3051,6 @@
         const isGoods = liftType === "GOODS";
         const isHome = liftType === "HOME LIFT";
 
-        let computedSpeed = speedVal || "1.0 Mtr/sec";
-        if (isHome) computedSpeed = "0.3 Mtr/sec";
-        else if (isGoods) computedSpeed = "0.5 Mtr/sec";
-        else if (mr === "MR" && traction === "Geared") computedSpeed = "0.63 Mtr/sec";
-        else if (liftType === "PASSENGER" && traction === "Gearless") {
-          computedSpeed = ["1.0 Mtr/sec", "1.25 Mtr/sec", "1.5 Mtr/sec"].includes(speedVal) ? speedVal : "1.0 Mtr/sec";
-        } else {
-          computedSpeed = "1.0 Mtr/sec";
-        }
-
         const computedPit = isHome ? "1000 MM" : "1600 MM";
 
         let computedHeadroom = "4800 MM";
@@ -3033,7 +3063,7 @@
 
         const computedPowerSupply = isHome
           ? "220 Volt Single Phase 50 Hz AC"
-          : "415 Volt 3 Phase 50 Hz AC";
+          : "415 Volt Three Phase 50 Hz AC";
 
         const evalRes = evaluateLiftOfferPrice(card);
         const quoteObj = (evalRes && evalRes.status === "priced" && evalRes.quote) ? evalRes.quote : null;
@@ -3045,7 +3075,7 @@
           tractionUnit: traction,
           capacity: isGoods ? "-" : capacity,
           ratedLoad: computedLoad,
-          speed: computedSpeed,
+          speed: speedVal,
           numStops: parseInt(stops, 10) || 2,
           servingFloors: floors,
           travel: travel,
@@ -3101,7 +3131,6 @@
           body: JSON.stringify(payload)
         });
 
-        // Never expose generated file or Drive links; show compact Thank You message only
         showThankYouModal(customerName);
       } catch (err) {
         console.error("Submission failed:", err);
@@ -3136,8 +3165,9 @@
         <p class="modal-msg">Proposal request for <strong>${customerName}</strong> has been submitted successfully.</p>
       `;
 
-      // Reset form cleanly while keeping 1 empty elevator specification open
       document.getElementById("proposalForm").reset();
+      const zoneSel = document.getElementById("siteLocationZone");
+      if (zoneSel) zoneSel.dataset.manualSelected = "";
       const container = document.getElementById("liftsContainer");
       if (container) container.innerHTML = "";
       addLiftCard();
