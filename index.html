@@ -2706,7 +2706,7 @@
       if (liftType === "GOODS") return 1200;
       const pax = parseInt(String(capacityVal || "").replace(/\D/g, ""), 10);
       if (!pax) return 1000;
-      if (pax <= 5) return 700;
+      if (pax <= 6) return 700;
       if (pax <= 10) return 800;
       if (pax <= 15) return 900;
       return 1000;
