@@ -1086,7 +1086,7 @@
         <div class="grid-2">
           <div class="form-group">
             <label for="customerName">Customer / Company Name <span class="req">*</span></label>
-            <input type="text" id="customerName" class="form-control" placeholder="" required autocomplete="organization">
+            <input type="text" id="customerName" class="form-control" style="text-transform: uppercase;" placeholder="" required autocomplete="organization">
           </div>
           
           <div class="form-group">
@@ -1345,7 +1345,7 @@
       markupMultiplier: 1.25,
       quoteDivisor: 0.925,
       gstRate: 0.18,
-      offerRoundingNearest: 0,
+      offerRoundingNearest: 1000,
       maxStopsExclusive: 16
     };
 
@@ -1400,7 +1400,7 @@
         "freightBase.HOWRAH": { oldVals: [42000, 45000], newVal: 40000 },
         "speedSurcharge.1_25": { oldVals: [25000, 30000], newVal: 35000 },
         "speedSurcharge.1_5": { oldVals: [50000, 60000], newVal: 70000 },
-        "offerRoundingNearest": { oldVals: [100, 1000], newVal: 0 }
+        "offerRoundingNearest": { oldVals: [0, 100], newVal: 1000 }
       };
 
       for (const [k, rule] of Object.entries(excelSyncRules)) {
@@ -1622,15 +1622,15 @@
         return null;
       }
 
-      // Cell C19 = Price (Without GST), Cell C20 = Price (With 18% GST)
+      // Cell C19 = Price (Without GST), Cell C20 = Nearest-Thousand Rounded Price (With 18% GST)
       const rawWithoutGst = basePriceWithoutGst / cfg.quoteDivisor;
       const rawTotalWithGst = rawWithoutGst * (1 + cfg.gstRate);
-      const roundUnit = Number(cfg.offerRoundingNearest) || 0;
+      const roundUnit = cfg.offerRoundingNearest !== undefined ? Number(cfg.offerRoundingNearest) : 1000;
 
       let offerTotalWithGst, offerBasicPrice;
       if (roundUnit > 0) {
         offerTotalWithGst = Math.round(rawTotalWithGst / roundUnit) * roundUnit;
-        offerBasicPrice = Math.round(offerTotalWithGst / (1 + cfg.gstRate));
+        offerBasicPrice = Number((offerTotalWithGst / (1 + cfg.gstRate)).toFixed(2));
       } else {
         offerTotalWithGst = Number(rawTotalWithGst.toFixed(2));
         offerBasicPrice = Number(rawWithoutGst.toFixed(2));
@@ -1992,7 +1992,8 @@
 
       chkSameCustomer.addEventListener("change", () => {
         if (chkSameCustomer.checked) {
-          contactPerson.value = customerName.value.trim();
+          forceInputUppercase(customerName);
+          contactPerson.value = customerName.value.trim().toUpperCase();
           contactPerson.readOnly = true;
         } else {
           contactPerson.readOnly = false;
@@ -2000,9 +2001,14 @@
       });
 
       customerName.addEventListener("input", () => {
+        forceInputUppercase(customerName);
         if (chkSameCustomer.checked) {
-          contactPerson.value = customerName.value.trim();
+          contactPerson.value = customerName.value.trim().toUpperCase();
         }
+      });
+
+      customerName.addEventListener("blur", () => {
+        customerName.value = customerName.value.trim().toUpperCase();
       });
 
       function syncSiteAddressAndPin() {
@@ -2279,7 +2285,7 @@
           <div class="grid-2" style="margin-bottom: 0;">
             <div class="form-group">
               <label>Serving Floors <span class="req">*</span></label>
-              <input type="text" class="form-control lift-floors" value="" placeholder="" required oninput="updateTechnicalSummary()">
+              <input type="text" class="form-control lift-floors" style="text-transform: uppercase;" value="" placeholder="" required oninput="handleServingFloorsInput(this)" onblur="this.value = this.value.trim().toUpperCase()">
             </div>
 
             <div class="form-group">
@@ -2679,11 +2685,31 @@
         travelInput.value = `${((stops - 1) * 3).toFixed(1)} Mtrs.`;
 
         const floorsInput = card.querySelector(".lift-floors");
-        if (!floorsInput.value || floorsInput.value.startsWith("G+")) {
-          floorsInput.value = `G+${stops - 1}`;
+        if (!floorsInput.value || floorsInput.value.toUpperCase().startsWith("G+")) {
+          floorsInput.value = `G+${stops - 1}`.toUpperCase();
         }
       }
 
+      updateTechnicalSummary();
+    }
+
+    function forceInputUppercase(inputElem) {
+      if (!inputElem) return;
+      const start = inputElem.selectionStart;
+      const end = inputElem.selectionEnd;
+      const upper = inputElem.value.toUpperCase();
+      if (inputElem.value !== upper) {
+        inputElem.value = upper;
+        try {
+          if (start !== null && end !== null) {
+            inputElem.setSelectionRange(start, end);
+          }
+        } catch (e) {}
+      }
+    }
+
+    function handleServingFloorsInput(inputElem) {
+      forceInputUppercase(inputElem);
       updateTechnicalSummary();
     }
 
@@ -2706,7 +2732,7 @@
       if (liftType === "GOODS") return 1200;
       const pax = parseInt(String(capacityVal || "").replace(/\D/g, ""), 10);
       if (!pax) return 1000;
-      if (pax <= 6) return 700;
+      if (pax <= 5) return 700;
       if (pax <= 10) return 800;
       if (pax <= 15) return 900;
       return 1000;
@@ -2920,8 +2946,8 @@
         document.getElementById("salesPersonSelect").focus();
         return;
       }
-
-      const customerName = document.getElementById("customerName").value.trim();
+      const customerName = document.getElementById("customerName").value.trim().toUpperCase();
+      document.getElementById("customerName").value = customerName;
       const contactPerson = document.getElementById("contactPerson").value.trim();
       const contactPhone = document.getElementById("contactPhone").value.trim();
       const state = document.getElementById("state").value;
@@ -2997,7 +3023,9 @@
         const capacity = card.querySelector(".lift-capacity").value;
         const speedVal = card.querySelector(".lift-speed").value;
         const stops = card.querySelector(".lift-stops").value;
-        const floors = card.querySelector(".lift-floors").value.trim();
+        const floorsInputElem = card.querySelector(".lift-floors");
+        const floors = floorsInputElem.value.trim().toUpperCase();
+        floorsInputElem.value = floors;
         const travel = card.querySelector(".lift-travel").value.trim();
         const shaftW = card.querySelector(".lift-shaft-w").value;
         const shaftD = card.querySelector(".lift-shaft-d").value;
